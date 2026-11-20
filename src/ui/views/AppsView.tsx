@@ -11,13 +11,14 @@
  */
 
 import { type FunctionComponent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import type { PackageEntry } from '@/services/app.service';
 import type { Tool } from '@/tools/registry';
 import { explainError, type Explanation } from '@/core/error-copy';
 import { services, toast } from '@/ui/state/app-state';
 import { useSignal } from '@/ui/state/signal';
+import { useDeviceLoad } from '@/ui/hooks/use-device-load';
 import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
@@ -99,9 +100,15 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
     }
   };
 
-  useEffect(() => {
-    void load();
-  }, []);
+  /*
+   * 连上设备之后再读，而不是「挂载时读一次」。
+   *
+   * 访客按「先浏览、后连接」进来时，这个组件是在未连接状态下挂载的：
+   * 空依赖的 effect 跑一次、`load()` 因为 `!current` 直接返回，之后再也不会跑。
+   * 于是插线授权全部顺利，同一屏仍然空着，还配一句「本机可能只有系统应用」——
+   * 把「没读」说成了「没有」。
+   */
+  useDeviceLoad(current !== null, load);
 
   // 筛选与搜索在内存里做，切换即时生效，不重新读设备
   const filtered = useMemo(() => {

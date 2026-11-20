@@ -16,6 +16,7 @@ import type { CpuCore, FocusInfo } from '@/core/utils';
 import { explainError, type Explanation } from '@/core/error-copy';
 import { preferences, services } from '@/ui/state/app-state';
 import { useSignal } from '@/ui/state/signal';
+import { useDeviceLoad } from '@/ui/hooks/use-device-load';
 import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
@@ -58,13 +59,14 @@ export const DeviceOverview: FunctionComponent<Props> = ({ tools }) => {
     }
   };
 
-  // 首次进入自动读一次
-  useEffect(() => {
-    void load();
-    return () => {
-      if (timerRef.current) window.clearInterval(timerRef.current);
-    };
-  }, []);
+  /*
+   * 首次读取走「连上再读」，而不是「挂载读一次」。
+   *
+   * 空依赖版本在未连接挂载时会被 `if (!current) return` 挡回来，
+   * 连接成功后再无第二次机会 —— 而 `overview` 为 null 时渲染的是
+   * 「正在读取设备信息…」加一个转圈，等于永远转下去。
+   */
+  useDeviceLoad(current !== null, load);
 
   // 自动刷新：5 秒间隔，比手动点击保守得多
   useEffect(() => {
