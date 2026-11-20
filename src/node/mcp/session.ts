@@ -10,6 +10,7 @@
  */
 
 import { NodeDriver, pickDevice } from '@/node/adb-driver';
+import { writeStream } from '@/node/stdio';
 import { createServices, type Services } from '@/services/index';
 import { DeviceSession, probeCapabilities } from '@/core/session/device-session';
 import { bindServices } from '@/tools/builtin';
@@ -40,8 +41,8 @@ export class SessionHolder {
         const services = createServices(session, {
           // 协议通道是 stdout，日志只能走 stderr，否则会破坏 JSON-RPC
           output: (channel, text) => {
-            if (channel === 'command') process.stderr.write(`[adb] ${text.trim()}\n`);
-            else if (channel === 'stderr') process.stderr.write(`[adb:err] ${text.trim()}\n`);
+            if (channel === 'command') writeStream('stderr', `[adb] ${text.trim()}\n`);
+            else if (channel === 'stderr') writeStream('stderr', `[adb:err] ${text.trim()}\n`);
           },
         });
 

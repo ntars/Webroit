@@ -10,6 +10,8 @@
  * 都必须走 stderr，写错一个字符客户端就解析失败，表现为「服务器不响应」。
  */
 
+import { writeStream } from '@/node/stdio';
+
 /* ─────────────────────── 协议常量 ─────────────────────── */
 
 /** 支持的协议版本，按新到旧。协商时优先回客户端要的那个 */
@@ -54,18 +56,23 @@ export interface RpcRequest {
 }
 
 /* ─────────────────────── 收发 ─────────────────────── */
-
-/** 写一条消息。stdout 只此一处可写。 */
-export function send(payload: unknown): void {
-  process.stdout.write(`${JSON.stringify(payload)}\n`);
+/**
+ * 写一条消息。stdout 只此一处可写。
+ *
+ * 走 `writeStream()` 而不是直接 `process.stdout.write()`：客户端关掉读端后
+ * 直接写会以 `EPIPE` 抛出，未捕获的 `error` 事件让进程退出码 1 猝死。
+ * 返回值是「是否真的写出去了」—— 断开时调用方据此收尾，不必自己判断。
+ */
+export function send(payload: unknown): boolean {
+  return writeStream('stdout', `${JSON.stringify(payload)}\n`);
 }
 
-export function sendResult(id: RpcRequest['id'], result: unknown): void {
-  send({ jsonrpc: '2.0', id, result });
+export function sendResult(id: RpcRequest['id'], result: unknown): boolean {
+  return send({ jsonrpc: '2.0', id, result });
 }
 
-export function sendError(id: RpcRequest['id'], code: number, message: string): void {
-  send({ jsonrpc: '2.0', id, error: { code, message } });
+export function sendError(id: RpcRequest['id'], code: number, message: string): boolean {
+  return send({ jsonrpc: '2.0', id, error: { code, message } });
 }
 
 /** 协议版本协商：客户端要的版本若在支持列表里就照办 */

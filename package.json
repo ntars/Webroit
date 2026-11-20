@@ -26,7 +26,8 @@
     "lint": "eslint src",
     "lint:fix": "eslint src --fix",
     "verify:focus": "node scripts/probe-focus.mjs",
-    "verify:audit": "node scripts/probe-audit.mjs"
+    "verify:audit": "node scripts/probe-audit.mjs",
+    "verify:entrypoints": "node scripts/verify-entrypoints.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",

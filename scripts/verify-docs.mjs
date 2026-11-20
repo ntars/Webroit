@@ -686,7 +686,7 @@ if (readmeEn) {
 } else fail('README_EN.md', '存在', '缺失');
 
 /*
- * 7. 校验脚本份数：中英文两处都写死了「八份脚本」这类序数词。
+ * 7. 校验脚本份数：中英文两处都写死了「十一份脚本」这类序数词。
  *
  * 这类数字最容易漂 —— 新增一个 verify / probe 脚本时没人会想到去改那句话，
  * 结果读者看到一个数与 `ls scripts/` 对不上，进而怀疑后面所有数字。
@@ -695,39 +695,78 @@ if (readmeEn) {
  *
  * 只认 `scripts/` 顶层的 `verify-*.mjs` / `probe-*.mjs`：`lib/` 里的共享模块
  * 是被它们 import 的，不是独立可跑的校验。
+ *
+ * 序数改成解析而不是查表：首版是一张到「十」为止的数组，脚本加到第十一份时
+ * `indexOf('十一')` 返回 -1，于是报出「未找到该表述」—— 文档明明写着，
+ * 是判据自己不认识。这类「判据能力追不上被测量的东西」的失败最误导人：
+ * 它把人往「文档没写」的方向引，而真正要做的是把判据扩上去。
  */
-const CN_ORDINAL = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
-const scriptCount = readdirSync(join(ROOT, 'scripts')).filter((n) => /^(verify|probe)-.+\.mjs$/.test(n)).length;
-const scriptWord = CN_ORDINAL[scriptCount] ?? String(scriptCount);
 
-/** 从文档里抓「N 份脚本」/「N scripts」的 N，抓不到就是文档没这句话 */
-const scriptClaim = (text, re) => {
-  const hit = re.exec(text);
-  return hit ? hit[1] : null;
-};
+/** 中文数字 → 阿拉伯数字。只处理 1–99，够用了 */
+function cnToNumber(text) {
+  const DIGIT = { 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+  if (!text) return null;
+  if (!/^[零一二三四五六七八九十]+$/.test(text)) return null;
+
+  // 「十」「十一」「二十」「二十一」这几种形态；纯个位数直接查表
+  if (!text.includes('十')) {
+    return text.length === 1 ? (DIGIT[text] ?? null) : null;
+  }
+  const [head, tail] = text.split('十');
+  const tens = head === '' ? 1 : (DIGIT[head] ?? null);
+  const ones = tail === '' ? 0 : (DIGIT[tail] ?? null);
+  if (tens === null || ones === null) return null;
+  return tens * 10 + ones;
+}
+
+const scriptCount = readdirSync(join(ROOT, 'scripts')).filter((n) => /^(verify|probe)-.+\.mjs$/.test(n)).length;
+
 const zhHit = /(^|\n)([零一二三四五六七八九十]+)份脚本/.exec(readme);
 const zhClaim = zhHit ? zhHit[2] : null;
-const zhClaimNum = zhClaim ? CN_ORDINAL.indexOf(zhClaim) : null;
+const zhClaimNum = zhClaim ? cnToNumber(zhClaim) : null;
+
 const EN_ORDINAL = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
 };
 const enHit = readmeEn ? /(^|\n)(\w+) scripts\b/i.exec(readmeEn) : null;
-const enClaimNum = enHit ? (EN_ORDINAL[enHit[2].toLowerCase()] ?? null) : null;
+const enWord = enHit ? enHit[2].toLowerCase() : null;
+const enClaimNum = enWord ? (EN_ORDINAL[enWord] ?? null) : null;
 
-if (zhClaimNum === null) {
+/*
+ * 三种失败要分开报，因为下一步动作完全不同：
+ * - 没找到那句话 → 去补文档
+ * - 找到了但判据不认识那个词 → 扩判据（本轮踩的就是这条）
+ * - 认识但对不上数 → 改文档里的数
+ */
+if (zhClaim === null) {
   fail('校验脚本份数（中文）', '文档写明「N 份脚本」', '未找到该表述', 'README.md 7.3a 开头');
+} else if (zhClaimNum === null) {
+  fail(
+    '校验脚本份数（中文）',
+    `文档写「${zhClaim}份」，判据解析不出数字`,
+    '可解析的中文序数',
+    `脚本已增到 ${scriptCount} 份，把 cnToNumber 的取值范围扩上去，别改文档去迁就判据`,
+  );
 } else if (zhClaimNum !== scriptCount) {
   fail('校验脚本份数（中文）', `scripts/ 下 ${scriptCount} 份`, `${zhClaim}份`, '改 7.3a 开头那句');
 } else {
-  pass('校验脚本份数（中文）', `${scriptWord}份，与 scripts/ 一致`);
+  pass('校验脚本份数（中文）', `${zhClaim}份，与 scripts/ 一致`);
 }
 
-if (enClaimNum === null) {
+if (enWord === null) {
   fail('校验脚本份数（英文）', '文档写明「N scripts」', '未找到该表述', 'README_EN.md 7.3a 开头');
+} else if (enClaimNum === null) {
+  fail(
+    '校验脚本份数（英文）',
+    `文档写「${enWord} scripts」，判据解析不出数字`,
+    '可解析的英文序数',
+    `脚本已增到 ${scriptCount} 份，把 EN_ORDINAL 补上去`,
+  );
 } else if (enClaimNum !== scriptCount) {
-  fail('校验脚本份数（英文）', `scripts/ 下 ${scriptCount} 份`, `${enHit[2]} scripts`, '改 7.3a 开头那句');
+  fail('校验脚本份数（英文）', `scripts/ 下 ${scriptCount} 份`, `${enWord} scripts`, '改 7.3a 开头那句');
 } else {
-  pass('校验脚本份数（英文）', `${enHit[2]}，与 scripts/ 一致`);
+  pass('校验脚本份数（英文）', `${enWord}，与 scripts/ 一致`);
 }
 
 /* ─────────────── 输出 ─────────────── */

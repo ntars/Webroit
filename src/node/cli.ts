@@ -10,6 +10,7 @@
  */
 
 import { listDevices } from '@/node/adb-driver';
+import { installStdioGuards, writeStream } from '@/node/stdio';
 import { runTool } from '@/node/runtime';
 import { UsageError } from '@/node/errors';
 import { toCatalog, catalogStats, type CatalogEntry } from '@/tools/catalog';
@@ -229,8 +230,8 @@ async function cmdRun(
       ...(options.serial ? { serial: options.serial } : {}),
       onOutput: options.verbose
         ? (channel, text) => {
-            if (channel === 'command') process.stderr.write(`${text.trim()}\n`);
-            else if (channel === 'stderr') process.stderr.write(`${text.trim()}\n`);
+            if (channel === 'command') writeStream('stderr', `${text.trim()}\n`);
+            else if (channel === 'stderr') writeStream('stderr', `${text.trim()}\n`);
           }
         : undefined,
     });
@@ -275,13 +276,13 @@ async function cmdShell(options: GlobalOptions, positional: string[]): Promise<n
 
   try {
     const result = await driver.exec(command, {
-      onStdout: options.verbose ? (text) => process.stderr.write(text) : undefined,
+      onStdout: options.verbose ? (text) => writeStream('stderr', text) : undefined,
     });
     if (options.json) {
       console.log(JSON.stringify({ ok: result.exitCode === 0, ...result }, null, 2));
     } else {
-      process.stdout.write(result.stdout);
-      if (result.stderr) process.stderr.write(result.stderr);
+      writeStream('stdout', result.stdout);
+      if (result.stderr) writeStream('stderr', result.stderr);
     }
     return result.exitCode === 0 ? EXIT.ok : EXIT.fail;
   } finally {
@@ -327,6 +328,16 @@ const HELP = `webroit —— 通过本机 adb 操作安卓设备
 /* ─────────────────────── 入口 ─────────────────────── */
 
 async function main(argv: string[]): Promise<number> {
+  /*
+   * 守卫最先装。
+   *
+   * `webroit tools | head -3` 是最常见的用法之一：head 读够行数就关掉管道，
+   * 我们再写就是 EPIPE —— 未捕获的 error 事件会让进程带着栈退出（退出码 1），
+   * 用户看到一段莫名其妙的报错，而那次调用其实完全成功。
+   * 装在任何输出之前，是因为第一句输出就可能撞上已经关掉的管道。
+   */
+  installStdioGuards();
+
   const { command, positional, flags } = parseArgv(argv);
 
   const options: GlobalOptions = {

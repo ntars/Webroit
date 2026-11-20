@@ -26,6 +26,7 @@ import { catalogStats, toCatalog } from '@/tools/catalog';
 import { handleMessage } from '@/node/mcp/handle';
 import { RPC_ERROR, sendError, type RpcRequest } from '@/node/mcp/protocol';
 import { SessionHolder } from '@/node/mcp/session';
+import { installStdioGuards, writeStream } from '@/node/stdio';
 
 /* ─────────────────────── 启动 ─────────────────────── */
 
@@ -45,13 +46,33 @@ function registerFileSink(): void {
     bindFileSink(async (blob, name) => {
       const target = join(outDir, name);
       await writeFile(target, Buffer.from(await blob.arrayBuffer()));
-      process.stderr.write(`[webroit] 产物已保存：${target}\n`);
+      writeStream('stderr', `[webroit] 产物已保存：${target}\n`);
     });
   })();
 }
 
 function main(): void {
   const holder = new SessionHolder();
+
+  /*
+   * 守卫必须最先装、且早于任何一次写入。
+   *
+   * 客户端可能在我们还没开口时就把读端关掉（管道测试、agent 提前退出），
+   * 那时第一句启动横幅或第一条响应就会 EPIPE。未捕获的 `error` 事件会让
+   * Node 直接抛栈退出（退出码 1）—— 而那一刻进程手上可能正跑着一条
+   * `pm uninstall`，猝死等于把设备丢在中间态。
+   *
+   * 两条流的分量不一样：
+   * - **stdout 断开 = 客户端走了**。协议通道没了，继续跑设备命令毫无意义，
+   *   按正常收尾退出（先把在途调用放完，不让命令腰斩）。
+   * - **stderr 断开只是日志没人看**。协议还通着，一次 stdout 都还没写，
+   *   绝不能因为日志管道断了就把服务停掉。
+   */
+  let onStdoutBroken: (() => void) | null = null;
+  installStdioGuards((which) => {
+    if (which === 'stdout') onStdoutBroken?.();
+  });
+
   registerFileSink();
 
   const rl = createInterface({ input: process.stdin, terminal: false });
@@ -67,15 +88,32 @@ function main(): void {
    */
   let inFlight = 0;
   let closing = false;
+  let finished = false;
+
+  /**
+   * 优雅收尾。
+   *
+   * 退出码固定 0：管道断开是客户端的选择（`| head`、提前退出），不是本进程
+   * 出错。用非零码会让调用方把一次正常结束当成失败。
+   *
+   * 幂等：stdout 断开与 stdin 结束会先后触发，只认第一次。
+   */
+  const finish = () => {
+    closing = true;
+    if (finished || inFlight > 0) return;
+    finished = true;
+    void holder.close().then(() => {
+      rl.close();
+      process.exit(0);
+    });
+  };
 
   const maybeExit = () => {
-    if (closing && inFlight === 0) {
-      void holder.close().then(() => {
-        rl.close();
-        process.exit(0);
-      });
-    }
+    if (closing && inFlight === 0) finish();
   };
+
+  // stdout 断开：客户端已经走了，按正常结束收尾
+  onStdoutBroken = finish;
 
   rl.on('line', (line) => {
     const trimmed = line.trim();
@@ -107,8 +145,7 @@ function main(): void {
   });
 
   const shutdown = () => {
-    closing = true;
-    maybeExit();
+    finish();
     // 兜底：设备卡住导致调用永不返回时，5 秒后强制退出，不让管道挂死
     setTimeout(() => process.exit(0), 5_000).unref();
   };
@@ -119,7 +156,8 @@ function main(): void {
 
   // 启动横幅走 stderr：stdout 是协议通道，写一个字都会让客户端解析失败
   const stats = catalogStats(toCatalog());
-  process.stderr.write(
+  writeStream(
+    'stderr',
     `[webroit] MCP server 已就绪，${stats.total} 个工具（通用 ${stats.generic}，每台设备 ${stats.perDevice}）\n`,
   );
 }
