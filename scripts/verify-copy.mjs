@@ -1381,6 +1381,75 @@ if (!auditViewCode) {
   }
 }
 
+/* ─────────────── K. 触控尺寸的判据必须是「手指」而不是「屏幕宽」 ─────────────── */
+/*
+ * 这一段守的是一条**判据本身写错**的规矩，比漏一条样式更难发现。
+ *
+ * 实况：44px 命中区整段关在 `@media (max-width: 768px)` 里。
+ * 于是一台 812×375 的手机横屏，宽度 812 > 768，一个条件都不满足：
+ * 九个导航项 24px、顶栏按钮 26px，全都点不准。四档宽度（375/768/1024/1440）
+ * 配 900px 高全部绿灯，因为纵向从来没紧张过 —— 判据错了，
+ * 后面的绿灯全都不作数。
+ *
+ * 断两条：
+ *   1. `components.css` 里那段 44px 规则必须带 `(pointer: coarse)` 查询
+ *   2. `layout.css` 的 `.nav-item` 必须有 `flex-shrink: 0`
+ *
+ * 第 2 条为什么也在这里：导航项是 flex 子项，`height: 34px` 拦不住收缩 ——
+ * 1440×420 实测被压到 29px、1440×380 到 25px，文字上下各截掉半行。
+ * 它不违反 44px（鼠标设备不按那条判），也不溢出、不被遮挡，
+ * 所以既不进 P0 也不进 P1，只能单独立判据守着。
+ */
+const componentsCss = codeOf('src/ui/theme/components.css');
+const layoutCss = codeOf('src/ui/theme/layout.css');
+
+if (!componentsCss || !layoutCss) {
+  fail('触控尺寸判据', 'theme/*.css', '缺失', '样式文件不见了，断言失去意义');
+} else {
+  /*
+   * 找带 44px 的那段媒体查询头。
+   *
+   * 不能只查全文有没有 `pointer: coarse` —— 别处随便写一句也能骗过。
+   * 这里先定位「包含 min-height: 44px 的块」，再回看它前面的 @media 头。
+   */
+  const touchBlock = /@media([^{]*)\{([\s\S]*?min-height:\s*44px[\s\S]*?)\n\}/.exec(componentsCss);
+  const head = touchBlock ? touchBlock[1] : '';
+  const hasCoarse = /pointer:\s*coarse/.test(head);
+
+  if (!touchBlock) {
+    fail(
+      '触控尺寸判据',
+      'components.css 的 44px 规则',
+      '找不到',
+      '一段都找不到时，说明命中区规矩整个消失了 —— 通常是被重构成别的写法',
+    );
+  } else if (!hasCoarse) {
+    fail(
+      '触控尺寸判据按指针类型',
+      head.trim(),
+      '缺少 (pointer: coarse)',
+      '只按宽度判会让手机横屏（812 宽）整段跳过，实测导航项 24px；手指是不是手指与屏幕多宽无关',
+    );
+  } else {
+    pass('触控尺寸判据按指针类型', `媒体查询头含 pointer: coarse，覆盖 ${head.trim().split('),').length} 类场景`);
+  }
+
+  const navRule = /\.nav-item\s*\{([^}]*)\}/.exec(layoutCss);
+  const navBody = navRule ? navRule[1] : '';
+  if (!navRule) {
+    fail('导航项不许被压扁', '.nav-item 规则', '缺失', '导航项没有了，侧边栏失去唯一入口');
+  } else if (!/flex-shrink:\s*0/.test(navBody)) {
+    fail(
+      '导航项不许被压扁',
+      '.nav-item 缺 flex-shrink: 0',
+      '会被外层 flex 压缩',
+      '实测 1440×420 压到 29px、1440×380 压到 25px，文字上下各截掉半行；height: 34px 拦不住收缩',
+    );
+  } else {
+    pass('导航项不许被压扁', '.nav-item 声明 flex-shrink: 0，装不下时由容器滚动');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

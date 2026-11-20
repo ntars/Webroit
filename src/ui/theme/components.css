@@ -804,7 +804,18 @@ textarea.input {
 }
 
 /* ─────────────── 窄屏触控尺寸 ─────────────── */
-@media (max-width: 768px) {
+/*
+ * 判据是「手指操作」而不是「屏幕窄」。
+ *
+ * 上一版整段关在 `@media (max-width: 768px)` 里，于是 812×375 的手机横屏
+ * 一个条件都不满足：导航项 24px、顶栏按钮 26px，全都点不准。
+ * 触控与视口宽度本来就是两件事 —— 横屏手机宽度 812，手指还是那根手指。
+ *
+ * 两段媒体查询取并集，各自负责一类场景：
+ * - `(pointer: coarse)`：真触控设备，无论横竖屏
+ * - `(max-width: 768px)`：鼠标准确但屏幕小的场景（窄窗口、分屏）
+ */
+@media (max-width: 768px), (pointer: coarse) {
   .btn,
   .btn--sm,
   .btn--lg,
@@ -814,6 +825,12 @@ textarea.input {
   .select--compact {
     min-height: 44px;
   }
+
+  /*
+   * 导航项不用单独写高度：`min-height` 会盖过 `layout.css` 里的 `height:34px`，
+   * 而那边新加的 `flex-shrink:0` 保证它不会被外层 flex 压回去。
+   * 两条缺一不可 —— 只有 `min-height` 时，812×375 实测仍被压到 24px。
+   */
 
   /*
    * 开关不能简单加 min-height。
