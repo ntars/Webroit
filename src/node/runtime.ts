@@ -21,6 +21,7 @@ import { bindServices, bindFileSink, BUILTIN_TOOLS } from '@/tools/builtin';
 import { findTool, type RiskLevel, type Tool } from '@/tools/registry';
 import { NodeDriver, pickDevice, type AdbDevice } from '@/node/adb-driver';
 import { UsageError } from '@/node/errors';
+import { writeStream } from '@/node/stdio';
 
 /** 一次运行的上下文 */
 export interface DeviceRuntime {
@@ -72,10 +73,13 @@ export async function openRuntime(options: RuntimeOptions = {}): Promise<DeviceR
       const ratio = Math.min(1, done / total);
       const width = 24;
       const filled = Math.round(ratio * width);
-      process.stderr.write(
+      // 走守卫而不是直接写：客户端可能已经不读 stderr 了，
+      // 这时每 64 KB 一次的进度写入都会撞 EPIPE，把一次完整的传文件打断
+      writeStream(
+        'stderr',
         `\r${name} ${'█'.repeat(filled)}${'░'.repeat(width - filled)} ${Math.round(ratio * 100)}%`,
       );
-      if (ratio >= 1) process.stderr.write('\n');
+      if (ratio >= 1) writeStream('stderr', '\n');
     },
   });
 

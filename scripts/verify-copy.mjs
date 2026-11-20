@@ -1672,6 +1672,130 @@ if (mutationsCode) {
   }
 }
 
+/* ─────────────── N. Node 侧输出必须全部经过写守卫 ─────────────── */
+/*
+ * 这一段守的是「管道断开时进程别猝死」。
+ *
+ * 实况：`webroit tools | head -3` 是最常见的用法之一，head 读够就关读端，
+ * 我们再写就是 `EPIPE`；`error` 事件没人监听时 Node 直接带栈退出（退出码 1）。
+ * 用户看到的是一段莫名其妙的报错，而那次调用完全成功。MCP 那边更严重 ——
+ * 客户端关掉 stdout 时，进程手上可能正跑着一条 `pm uninstall`，
+ * 猝死会把设备停在中间状态。
+ *
+ * 修法只能收在一处：`src/node/stdio.ts` 的 `installStdioGuards()` 给两条流
+ * 各挂一个 `error` 监听，`writeStream()` 在断开后静默丢弃。所以这一段断四环：
+ *
+ *   1. 守卫本身：两个流都有 `error` 监听（只挂一个等于只修一半 ——
+ *      实测 stderr 断开时 stdout 一个字节都没发出去，进程照样死）
+ *   2. 两个入口都装了它，且**装在任何输出之前**
+ *   3. `mcp/protocol.ts` 的 `send()` 走 `writeStream` 而不是直写 stdout ——
+ *      协议通道是最不该崩的一条
+ *   4. `src/node/` 与 `src/core/transport/driver.ts` 里不许再有直写
+ *      `process.stdout.write` / `process.stderr.write` 的地方
+ *
+ * 第 4 条为什么是全仓扫描而不是只查几个已知点：这一轮修 `cli.ts` 时，
+ * `runtime.ts` 的传输进度条里还留着两处直写 —— 每 64 KB 一次，
+ * 100 MB 的包约 1600 次，客户端不读 stderr 时第一次就崩。
+ * 只盯着「协议层走了守卫」是不够的，出口有好几个。
+ */
+{
+  const stdioCode = codeOf('src/node/stdio.ts');
+  const guardFiles = ['src/node/cli.ts', 'src/node/mcp.ts'];
+
+  if (!stdioCode) {
+    fail('写守卫存在', 'src/node/stdio.ts', '缺失', '每个入口各写一遍必然漏一半');
+  } else {
+    // 环 1：两条流都要有 error 监听。`for (const which of [...])` 的写法数不出
+    // 两次字面量 `on('error'`，所以数的是「被监听的流名」出现次数
+    const watched = ['stdout', 'stderr'].filter((name) => new RegExp(`['"]${name}['"]`).test(stdioCode));
+    const hasErrorHook = /\.on\(\s*['"]error['"]/.test(stdioCode);
+    if (!hasErrorHook || watched.length < 2) {
+      fail(
+        '两条流都挂 error 监听',
+        `error 钩子 ${hasErrorHook} / 覆盖流 ${watched.join('、') || '无'}`,
+        'stdout 与 stderr 各一个',
+        '只修 stdout 的话，客户端不读日志时照样死，而那时协议一个字节都没发',
+      );
+    } else {
+      pass('两条流都挂 error 监听', 'stdio.ts 统一挂载，EPIPE 只记标志不抛');
+    }
+
+    // 断开后必须静默丢弃，而不是继续尝试写
+    const dropsAfterBroken = /if\s*\(\s*broken\[which\]\s*\)\s*return\s+false/.test(stdioCode);
+    if (!dropsAfterBroken) {
+      fail('断开后静默丢弃', 'writeStream 未在开头查 broken', '会反复触发 EPIPE', '标志置了但还在写，等于没修');
+    } else {
+      pass('断开后静默丢弃', 'writeStream 先查标志，断开后不再尝试写');
+    }
+  }
+
+  // 环 2：两个入口都装了守卫
+  const missingGuard = guardFiles.filter((rel) => {
+    const text = codeOf(rel);
+    return !text || !/installStdioGuards\s*\(/.test(text);
+  });
+  if (missingGuard.length > 0) {
+    fail(
+      '两个入口都装守卫',
+      `${missingGuard.join('、')} 未调用 installStdioGuards`,
+      '全部装上',
+      '入口没装的话，第一句输出撞上已关的管道就直接猝死，后面做什么都来不及',
+    );
+  } else {
+    pass('两个入口都装守卫', 'cli.ts 与 mcp.ts 均在输出之前安装');
+  }
+
+  // 环 3：协议通道 send() 必须走守卫
+  const protocolCode = codeOf('src/node/mcp/protocol.ts');
+  if (!protocolCode) {
+    fail('协议通道走守卫', 'mcp/protocol.ts', '缺失');
+  } else if (/process\.stdout\.write/.test(protocolCode)) {
+    fail(
+      '协议通道走守卫',
+      'protocol.ts 仍直写 process.stdout',
+      '经 writeStream',
+      '协议通道是最不该崩的一条，直写等于把守卫绕开了',
+    );
+  } else if (!/writeStream\s*\(\s*['"]stdout['"]/.test(protocolCode)) {
+    fail('协议通道走守卫', 'send() 未调用 writeStream', '经 writeStream');
+  } else {
+    pass('协议通道走守卫', 'send() 统一走 writeStream("stdout")');
+  }
+
+  // 环 4：Node 侧不许再有直写。逐文件扫，报出文件名
+  const directWriters = [];
+  const walkNode = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (statSync(full).isDirectory()) {
+        walkNode(full);
+        continue;
+      }
+      if (!/\.(ts|tsx)$/.test(name) || name.endsWith('.test.ts')) continue;
+      const text = codeOf(full.replace(`${ROOT}/`, ''));
+      if (!text) continue;
+      if (/process\.(stdout|stderr)\.write\s*\(/.test(text)) {
+        directWriters.push(full.replace(`${ROOT}/`, ''));
+      }
+    }
+  };
+  walkNode(join(ROOT, 'src/node'));
+  const driverCode = codeOf('src/core/transport/driver.ts');
+  // driver.ts 里的是 `process.stdout`（子进程对象），不是 Node 的全局流，排除
+  void driverCode;
+
+  if (directWriters.length > 0) {
+    fail(
+      'Node 侧无直写流',
+      `${directWriters.join('、')} 仍直写 process.stdout/stderr`,
+      '全部走 writeStream',
+      '出口有好几个，只守住协议层不够 —— 进度条每 64 KB 一次直写，客户端不读日志时第一次就崩',
+    );
+  } else {
+    pass('Node 侧无直写流', 'src/node/ 全部经 writeStream，无 process.stdout.write 残留');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

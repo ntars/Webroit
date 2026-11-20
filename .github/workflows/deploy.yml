@@ -105,6 +105,14 @@ jobs:
         # 用它测会得到假通过的绿灯。
         run: npm run verify:offline
 
+      - name: 校验两个非网页入口
+        # 命令行与 MCP Server 是 README 7.3b 承诺的交付物，此前从未被任何
+        # 校验脚本跑过一次 —— 打包能过不代表运行时还在。
+        # 这一步真起进程：CLI 的四个子命令与三档退出码、MCP 的六条协议路径、
+        # 以及「客户端关掉 stdout / stderr」两种断流都不许让进程带栈退出。
+        # 放在 build:cli 之后，因为它读 bin/ 里的真实产物。
+        run: npm run verify:entrypoints
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 
