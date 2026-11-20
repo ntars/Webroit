@@ -1420,8 +1420,11 @@ interface ByteSource {
 | 路径 | 许可 |
 |---|---|
 
-| `src/core/`（其余）、`src/ui/`、`src/node/`、`bin/`、`scripts/` | MIT |
+| `src/core/`（其余）、`src/ui/`、`src/node/`、`scripts/`、`skill/`、`public/` | MIT |
+| `index.html` `dev-preview.html` `vite.config.ts` `tsconfig*.json` `package.json` `.github/` | MIT |
 | 品牌名称、Logo 与界面设计 | 保留所有权利 |
+
+**默认归属**：本项目全部自研文件适用根 `LICENSE`（MIT）。本仓库没有 `bin/` 目录（命令行入口是 `src/node/cli.ts`，产物不入库）；逐路径路由与再分发须保留的文件清单见 [LICENSE](LICENSE)。
 
 ```
 Copyright (c) 2026 星玖工作室 Ntarstudio
