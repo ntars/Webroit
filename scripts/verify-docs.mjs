@@ -203,9 +203,18 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
       ? pass('源文件数', files)
       : fail('源文件数', files, m[1], 'README 表格「代码规模」');
     const claimed = Number(m[2].replace(/,/g, ''));
-    near(claimed, lines)
-      ? pass('代码总行数', `${lines}（README 记 ${claimed}）`)
-      : fail('代码总行数', lines, claimed);
+    /*
+     * 行数改成精确相等，不再留 6% 容差。
+     *
+     * 容差是为了「改几行不想每次都动文档」，代价是它把缺陷掩盖了：
+     * T-028 之后实测 148 行差距也在容差内（21,694 对 21,838），
+     * 而那段差距正是一整轮新增的代码 —— 文档说着旧规模，读者拿到的
+     * 是一份对不上的仓库。行数是个能精确重算的数，就没有理由放水；
+     * 真嫌麻烦时正确做法是让脚本自动改写文档，不是放宽判据。
+     */
+    claimed === lines
+      ? pass('代码总行数', `${lines}（README 一致）`)
+      : fail('代码总行数', lines, claimed, '按 scripts/verify-docs.mjs 的 sourceStats() 重算');
   }
 }
 

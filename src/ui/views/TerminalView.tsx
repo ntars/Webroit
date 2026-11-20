@@ -11,6 +11,16 @@
  *   在本地维护一个虚拟工作目录，后续命令前置 `cd <dir> &&`。
  * - `clear` 在 pty 里发 Ctrl+L 无效（pty 不是真终端模拟器），
  *   直接清屏更符合预期。
+ *
+ * 为什么每条命令都经 `runScoped()`：
+ * 终端是这个工具里唯一「什么命令都能跑」的地方，而用户在这里最常敲的
+ * 恰恰是 `logcat`、`top`、`dumpsys gfxinfo` 这类**永不自己结束**的命令。
+ * 早期实现是裸 `await shell.text(...)`，唯一的取消源是拔线触发的连接级
+ * `shell.abort()` —— 链路活着、命令不返回时它一点用都没有。结果是
+ * `busy` 恒真：输入框、三个快捷命令、「执行」按钮全部 `disabled`，
+ * 屏幕上只剩「清空」能点，而清空不解决任何问题。用户只能刷新，
+ * 代价是丢掉本次会话的工作目录、命令历史与全部输出 ——
+ * 那些恰恰是排查时要用的现场。
  */
 
 import { type FunctionComponent } from 'preact';
@@ -66,6 +76,33 @@ export const TerminalView: FunctionComponent = () => {
   const [cwd, setCwd] = useState('/sdcard');
   const bodyRef = useRef<HTMLDivElement>(null);
 
+  /**
+   * 当前在跑的那一条命令的取消源。
+   *
+   * 与连接级 `shell.abort()` 严格分开：那个一响整条连接就废了（拔线才该用），
+   * 用户只想停掉眼前这一条 —— `runScoped()` 接收的正是这种操作级信号。
+   */
+  const abortRef = useRef<AbortController | null>(null);
+
+  /** 停掉当前命令。没有在跑的就什么都不做 */
+  const stop = () => {
+    abortRef.current?.abort(new Error('用户已取消'));
+  };
+
+  /** 把一段操作包进操作级作用域，并登记可中止句柄 */
+  const runScoped = async <T,>(work: () => Promise<T>): Promise<T> => {
+    const active = current;
+    if (!active) throw new Error('设备未连接');
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      return await active.shell.runScoped(controller.signal, work);
+    } finally {
+      // 只清自己那一把，避免把后一条命令的句柄抹掉
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  };
+
   // 新输出出现时滚到底
   useEffect(() => {
     const element = bodyRef.current;
@@ -119,15 +156,22 @@ export const TerminalView: FunctionComponent = () => {
       setBusy(true);
       try {
         // 验证目标目录存在，不存在则报错且不改变 cwd
-        const check = await current.shell.text(`[ -d ${JSON.stringify(resolved)} ] && echo ok || echo no`, {
-          log: false,
-          allowFailure: true,
-        });
+        const check = await runScoped(() =>
+          current.shell.text(`[ -d ${JSON.stringify(resolved)} ] && echo ok || echo no`, {
+            log: false,
+            allowFailure: true,
+          }),
+        );
         if (check.trim() === 'ok') {
           setCwd(resolved.replace(/\/+/g, '/'));
         } else {
           append('error', `目录不存在：${resolved}`);
         }
+      } catch (caught) {
+        // cd 也要能被停：同一条命令通路，不该有第二个洞
+        const explained = explainError(caught);
+        append('error', explained.raw || explained.reason);
+        append('info', `原因：${explained.reason} 下一步：${explained.next}`);
       } finally {
         setBusy(false);
       }
@@ -138,7 +182,9 @@ export const TerminalView: FunctionComponent = () => {
     try {
       // 每条命令都显式带上工作目录，保证相对路径行为符合直觉
       const command = cwd === '/' ? raw : `cd ${JSON.stringify(cwd)} 2>/dev/null; ${raw}`;
-      const result = await current.shell.text(command, { log: false, allowFailure: true });
+      const result = await runScoped(() =>
+        current.shell.text(command, { log: false, allowFailure: true }),
+      );
       if (result.trim()) append('output', result.trimEnd());
       else append('info', '（无输出）');
     } catch (caught) {
@@ -166,6 +212,13 @@ export const TerminalView: FunctionComponent = () => {
 
   /** 上下键翻历史命令 */
   const onKeyDown = (event: KeyboardEvent) => {
+    // 卡住时 Esc 是键盘用户的唯一出口：输入框此刻是 disabled，收不到键，
+    // 所以这条分支实际由外层容器兜（见下方 onKeyDown 兜底），这里保留以防未来放开输入框
+    if (event.key === 'Escape' && busy) {
+      event.preventDefault();
+      stop();
+      return;
+    }
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void run();
@@ -192,6 +245,24 @@ export const TerminalView: FunctionComponent = () => {
       }
     }
   };
+
+  /**
+   * 挂一个全局 Esc 监听。
+   *
+   * 卡住时输入框是 `disabled` 的，焦点不在任何输入元素上，按键事件到不了
+   * 组件的 `onKeyDown`。键盘用户此刻需要一个出口 —— 鼠标能点停止键，
+   * 键盘至少得能按 Esc，否则又是「界面上有个东西，但你用不到」。
+   */
+  useEffect(() => {
+    if (!busy) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      stop();
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [busy]);
 
   // 未连接：终端必须真机才能跑，直接给连接入口比给一个输入框更诚实
   if (!current) {
@@ -224,6 +295,24 @@ export const TerminalView: FunctionComponent = () => {
             </button>
           ))}
         </div>
+        {/*
+          * 停止键只在有命令在跑时出现。
+          *
+          * 常驻会让顶栏多一个平时无意义的按钮（这个界面刻意保持安静）；
+          * 但它必须在 busy 的第一帧就出现 —— 用户此刻最需要的就是它。
+          * 用 `btn--danger` 而不只是 ghost：这个按钮做的事是「打断」，
+          * 与旁边三个「执行」性质的按钮必须一眼分得开。
+          */}
+        {busy && (
+          <button
+            type="button"
+            class="btn btn--danger btn--sm terminal-view__stop"
+            title="停掉正在跑的命令（也可以按 Esc）"
+            onClick={stop}
+          >
+            停止
+          </button>
+        )}
         <button
           type="button"
           class="btn btn--ghost btn--sm"

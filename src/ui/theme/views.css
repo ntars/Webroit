@@ -961,6 +961,20 @@
   flex-shrink: 0;
 }
 
+/*
+ * 停止键：命令卡住时全屏唯一的出口，命中区按 44×44 给足。
+ *
+ * 高度由全局那条 44px 媒体查询管着（`(max-width: 768px), (pointer: coarse)`），
+ * 但宽度没有 —— 两个汉字加左右内边距实测只有 42px。
+ * 差 2px 听起来无所谓，可这是用户卡在一条 `logcat` 里时唯一能点的东西，
+ * 而且是鼠标也能用的场合（桌面端不受那条媒体查询覆盖），所以宽度也定死。
+ */
+.terminal-view__stop {
+  flex-shrink: 0;
+  min-width: 44px;
+  justify-content: center;
+}
+
 .terminal-view__body {
   flex: 1;
   overflow-y: auto;
