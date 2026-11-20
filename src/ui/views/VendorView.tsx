@@ -12,13 +12,14 @@
  */
 
 import { type FunctionComponent } from 'preact';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import type { BloatState } from '@/services/vendor.service';
 import { vendorMeta, type Tool } from '@/tools/registry';
 import { explainError, type Explanation } from '@/core/error-copy';
 import { services, toast } from '@/ui/state/app-state';
 import { useSignal } from '@/ui/state/signal';
+import { useDeviceLoad } from '@/ui/hooks/use-device-load';
 import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
@@ -81,9 +82,11 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
     }
   };
 
-  useEffect(() => {
-    void scan();
-  }, []);
+  /*
+   * 与 `AppsView` 同一形态：连上之后再扫。
+   * 空依赖版本在「先浏览、后连接」时会漏掉首次读取，清单永远空着。
+   */
+  useDeviceLoad(current !== null, scan);
 
   /*
    * 按标记筛一遍再分组。

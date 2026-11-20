@@ -1796,6 +1796,103 @@ if (mutationsCode) {
   }
 }
 
+/* ─────────────── O. 主链路：「先浏览、后连接」连上之后数据要自己长出来 ─────────────── */
+
+/**
+ * 这一段守的是 README 第 3 节承诺的那条主路径。
+ *
+ * 实况（T-028）：四个数据视图（应用列表 / 品牌专区 / 电池 / 设备总览）的首次加载
+ * 都写成 `useEffect(() => { void load(); }, [])`，而 `load()` 开头是
+ * `if (!current) return`。访客按主路径进来 —— 先浏览、后连接 —— 组件在
+ * **未连接**状态下挂载，那一跑直接返回；之后 `services` 变成非空，
+ * 空依赖的 effect 不会再跑。插线、授权、点连接全部顺利，同一屏仍然空着。
+ *
+ * 更坏的是空态文案：应用列表写着「本机可能只有系统应用」，
+ * 把「一次都没读过」说成了「读了，确实没有」—— 用户会去怀疑设备。
+ *
+ * 探针 `probe-hydrate.mjs` 用真浏览器把这条链路跑通（7 项）。
+ * 静态这边补一道防线，因为探针只在 CI 里跑，开发时看不见：
+ *
+ * 环 1：四个视图都必须调用 `useDeviceLoad()`
+ * 环 2：四个视图都不许再出现「空依赖的 useEffect 里调用本视图的读取函数」
+ * 环 3：`useDeviceLoad` 的依赖必须是 `ready` 而不是 `load` ——
+ *       依赖 `load` 会让每次重渲染都重读设备，300 个包时每敲一个字符四条 `pm list`
+ */
+{
+  const DATA_VIEWS = [
+    'src/ui/views/AppsView.tsx',
+    'src/ui/views/VendorView.tsx',
+    'src/ui/views/BatteryView.tsx',
+    'src/ui/views/DeviceOverview.tsx',
+  ];
+
+  // 环 1：都用了这个 hook
+  const missingHook = [];
+  for (const rel of DATA_VIEWS) {
+    const text = codeOf(rel);
+    if (!text) {
+      missingHook.push(`${rel}（文件缺失）`);
+      continue;
+    }
+    if (!/useDeviceLoad\s*\(/.test(text)) missingHook.push(rel.replace('src/ui/views/', ''));
+  }
+  if (missingHook.length > 0) {
+    fail(
+      '数据视图连上即读',
+      `${missingHook.join('、')} 未调用 useDeviceLoad`,
+      '四个视图都调用',
+      '未连接时挂载、连接后不重读 —— 插线授权全部顺利，同一屏仍然是空的',
+    );
+  } else {
+    pass('数据视图连上即读', '四个数据视图均经 useDeviceLoad 加载');
+  }
+
+  /*
+   * 环 2：不许有空依赖的「首次加载」。
+   *
+   * 判据不能只写「依赖是 `[]`」—— 视图里合法的空依赖 effect 有两种：
+   * 只返回清理函数的（如 `BatteryView` 离开页面时 abort 采样），
+   * 和监听类副作用。它们都该保留。真正要禁的是那种
+   * 「effect 里调一次读取函数、依赖却是 `[]`」的写法。
+   *
+   * 所以两条同时成立才报：依赖为 `[]`，且 effect 体内出现 `void xxx()` 调用。
+   * 首版只查了前半条，把 `BatteryView` 的清理 effect 误判成缺陷。
+   */
+  const emptyDeps = [];
+  for (const rel of DATA_VIEWS) {
+    const text = codeOf(rel) ?? '';
+    const effects = text.match(/useEffect\s*\(\s*\([^)]*\)\s*=>\s*\{[\s\S]{0,400}?\}\s*,\s*\[\s*\]\s*\)/g) ?? [];
+    if (effects.some((block) => /void\s+[A-Za-z_$][\w$]*\s*\(/.test(block))) {
+      emptyDeps.push(rel.replace('src/ui/views/', ''));
+    }
+  }
+  if (emptyDeps.length > 0) {
+    fail(
+      '无空依赖首次加载',
+      `${emptyDeps.join('、')} 仍有依赖为 [] 的 useEffect`,
+      '首次加载交给 useDeviceLoad',
+      '空依赖只在挂载时跑一次；未连接挂载的场合，连接成功后它不会再跑',
+    );
+  } else {
+    pass('无空依赖首次加载', '四个视图均无 [] 依赖的 useEffect');
+  }
+
+  // 环 3：hook 自己的依赖必须是 ready，不能是 load
+  const hookCode = codeOf('src/ui/hooks/use-device-load.ts');
+  if (!hookCode) {
+    fail('连上即读的依赖正确', 'use-device-load.ts', '缺失');
+  } else if (/\[\s*ready\s*\]/.test(hookCode) && !/\}\s*,\s*\[\s*load\s*\]/.test(hookCode)) {
+    pass('连上即读的依赖正确', '依赖只含 ready，load 走 ref 保鲜');
+  } else {
+    fail(
+      '连上即读的依赖正确',
+      '依赖不是 [ready]',
+      '依赖只含 ready',
+      '依赖 load 会让每次重渲染都重读设备：视图里的 load 每帧都是新函数',
+    );
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

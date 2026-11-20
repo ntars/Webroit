@@ -18,6 +18,7 @@ import type { Tool } from '@/tools/registry';
 import { explainError } from '@/core/error-copy';
 import { services, toast } from '@/ui/state/app-state';
 import { useSignal } from '@/ui/state/signal';
+import { useDeviceLoad } from '@/ui/hooks/use-device-load';
 import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 
@@ -50,9 +51,14 @@ export const BatteryView: FunctionComponent<Props> = ({ tools }) => {
     }
   };
 
-  useEffect(() => {
-    void loadSummary();
-  }, []);
+  /*
+   * 连上之后再读概览。
+   *
+   * 与另外三个视图同一缺陷形态：空依赖的 effect 在未连接挂载时跑一次就被
+   * `if (!current) return` 挡回来，连接成功后再无第二次机会 ——
+   * 电量、温度、电压三块一直显示「—」，看着像设备没暴露这些数据。
+   */
+  useDeviceLoad(current !== null, loadSummary);
 
   // 离开页面时必须停掉采样，否则后台还在持续发命令
   useEffect(() => {
