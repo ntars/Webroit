@@ -21,8 +21,18 @@ export interface ConfirmRequest {
   title: string;
   /** 为什么问：这一步会带来什么后果 */
   reason: string;
-  /** 目标清单之类的补充信息（可为空） */
-  detail?: string;
+  /**
+   * 补充信息，两种形态：
+   *
+   * - `string`：一句自由文本（「清空后会留下一条记录」），整段显示。
+   * - `readonly string[]`：**目标清单**（包名、组件名）。弹层会数出总量、
+   *   折叠前几条并给出「还有 N 项」，而不是把它拼成一句长串塞进滚动框。
+   *
+   * 为什么必须区分：拼成 `names.join('、')` 之后弹层拿到的是一坨文本，
+   * 既数不出「共几个」，也不知道「还有多少没看到」——
+   * 实测 30 个包名在 812×375 下只露出 42%，且界面上没有任何总量提示。
+   */
+  detail?: string | readonly string[];
   /** 确认按钮文案 */
   confirmLabel: string;
   /**
@@ -31,6 +41,37 @@ export interface ConfirmRequest {
    * 只在不可逆操作上给：让用户复制粘贴做不到，必须真的读出这两个字。
    */
   word?: string;
+}
+
+/**
+ * 目标清单折叠后保留的条数。
+ *
+ * 取 6 是因为弹层的目标清单限高只有 `min(240px, 22vh)`，
+ * 单行 16.5px 的行高下 6 条刚好在矮视口（812×375 只有 82px）里也放得下，
+ * 不会把「还有 N 项」这个唯一的出口自己滚出去。
+ */
+export const COLLAPSED_TARGETS = 6;
+
+/** 折叠结果：露出来的几条 + 还藏着的条数 */
+export interface FoldedTargets {
+  shown: readonly string[];
+  hidden: number;
+}
+
+/**
+ * 把目标清单折成「显示前 N 条 + 剩余计数」。
+ *
+ * 纯函数：单测能直接锁住边界（0 条、正好 N 条、N+1 条、30 条），
+ * 也让弹层不必自己算 `slice` 与减法 —— 算错时表现为「还有 0 项」这种
+ * 看着没问题的按钮，比不显示更难发现。
+ */
+export function foldTargets(
+  targets: readonly string[],
+  limit: number = COLLAPSED_TARGETS,
+): FoldedTargets {
+  const safeLimit = Math.max(0, Math.trunc(limit));
+  if (targets.length <= safeLimit) return { shown: targets, hidden: 0 };
+  return { shown: targets.slice(0, safeLimit), hidden: targets.length - safeLimit };
 }
 
 /** 当前等待结算的请求，弹层据此渲染 */

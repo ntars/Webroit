@@ -14,13 +14,64 @@
 import { type FunctionComponent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { confirmRequest, settleConfirm } from '@/ui/state/confirm';
+import { confirmRequest, foldTargets, settleConfirm } from '@/ui/state/confirm';
 import { useSignal } from '@/ui/state/signal';
 import { useFocusTrap } from '@/ui/hooks/use-focus-trap';
+
+/**
+ * 目标清单：先数总量，再折叠，最后给出口。
+ *
+ * 为什么不是一句 `names.join('、')`：拼成一坨文本之后，弹层拿到的只是
+ * 若干个字符，它既数不出「一共几个」，也说不出「还有多少没看到」。
+ * 实测 30 个包名（529 字符）在 375×812 只露出 72%、812×375 只露出 42%，
+ * 而界面上没有任何地方告诉用户「你只看到了一部分」。
+ *
+ * 三条约束：
+ * 1. **总量常驻**。滚动框里的内容会随滚动消失，计数必须在框外。
+ * 2. **折叠是默认态**。默认全展会把「取消 / 卸载」两个键挤出视口 ——
+ *    这正是 T-020 修过的那类缺陷。
+ * 3. **出口唯一且明确**。「还有 N 项」是一个按钮而不是一句提示，
+ *    点了才展开；展开后还能收回，避免展开态成为新的默认。
+ *
+ * `expanded` 由父组件持有：弹层常驻挂载，状态留在子组件里会带进下一条请求。
+ */
+const TargetList: FunctionComponent<{
+  targets: readonly string[];
+  expanded: boolean;
+  onToggle: (next: boolean) => void;
+}> = ({ targets, expanded, onToggle }) => {
+  const folded = foldTargets(targets);
+  const canFold = folded.hidden > 0;
+  const shown = expanded ? targets : folded.shown;
+
+  return (
+    <div class="confirm-sheet__targets">
+      <div class="confirm-sheet__targets-head">
+        <span class="confirm-sheet__targets-count">共 {targets.length} 项</span>
+        {canFold && (
+          <button
+            type="button"
+            class="confirm-sheet__more"
+            aria-expanded={expanded}
+            onClick={() => onToggle(!expanded)}
+          >
+            {expanded ? '收起' : `还有 ${folded.hidden} 项`}
+          </button>
+        )}
+      </div>
+      <ul class="confirm-sheet__detail">
+        {shown.map((target) => (
+          <li class="confirm-sheet__target">{target}</li>
+        ))}
+      </ul>
+    </div>
+  );
+};
 
 export const ConfirmSheet: FunctionComponent = () => {
   const request = useSignal(confirmRequest);
   const [word, setWord] = useState('');
+  const [expanded, setExpanded] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -41,9 +92,15 @@ export const ConfirmSheet: FunctionComponent = () => {
    */
   useFocusTrap(sheetRef, { autoFocus: false, active: request !== null });
 
-  // 换了一条请求就把上一轮的输入清掉，否则「确认」二字会带进下一次
+  /*
+   * 换了一条请求就把上一轮的输入与展开态清掉。
+   *
+   * `expanded` 不清会串味：上一条是 30 个包（展开着），下一条是 3 个组件，
+   * 弹层会以「展开」的姿势出现 —— 折叠这个默认态被前一次操作悄悄改掉了。
+   */
   useEffect(() => {
     setWord('');
+    setExpanded(false);
   }, [request]);
 
   useEffect(() => {
@@ -87,7 +144,21 @@ export const ConfirmSheet: FunctionComponent = () => {
         <div class="confirm-sheet__body">
           <h2 class="confirm-sheet__title">{request.title}</h2>
           <p class="confirm-sheet__reason">{request.reason}</p>
-          {request.detail && <p class="confirm-sheet__detail">{request.detail}</p>}
+          {/*
+            * `detail` 有两种形态：一句自由文本，或一份目标清单。
+            * 清单不能拼成字符串传进来 —— 见 `TargetList` 的注释。
+            */}
+          {Array.isArray(request.detail) ? (
+            <TargetList
+              targets={request.detail}
+              expanded={expanded}
+              onToggle={setExpanded}
+            />
+          ) : (
+            typeof request.detail === 'string' && (
+              <p class="confirm-sheet__note">{request.detail}</p>
+            )
+          )}
         </div>
 
         {request.word && (

@@ -15,7 +15,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { CONFIRM_WORD, gateFor } from '@/ui/state/confirm';
+import { COLLAPSED_TARGETS, CONFIRM_WORD, foldTargets, gateFor } from '@/ui/state/confirm';
 
 describe('确认门槛', () => {
   it('只读操作从不询问', () => {
@@ -50,5 +50,55 @@ describe('确认门槛', () => {
   it('确认词是两个字的中文，能被打出来但不顺手', () => {
     expect(CONFIRM_WORD).toBe('确认');
     expect(CONFIRM_WORD.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+/**
+ * 目标清单折叠的边界。
+ *
+ * 这个函数存在的理由是一次实测：30 个包名拼成一句 `join('、')` 传给弹层后，
+ * 812×375 只露出 42%，而界面上没有任何地方能看出「还有一半没看到」。
+ * 拆成数组只是第一步 —— 折叠算错时表现为「还有 0 项」这种看着没问题的按钮，
+ * 比完全不显示更难发现，所以边界要在这里逐条钉住。
+ */
+describe('目标清单折叠', () => {
+  it('空清单不显示任何条，也没有隐藏量', () => {
+    expect(foldTargets([])).toEqual({ shown: [], hidden: 0 });
+  });
+
+  it('正好等于上限时全显示，不出现「还有 0 项」', () => {
+    const six = ['a', 'b', 'c', 'd', 'e', 'f'];
+    expect(foldTargets(six)).toEqual({ shown: six, hidden: 0 });
+  });
+
+  it('比上限多一条时只藏一条', () => {
+    const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    const folded = foldTargets(seven);
+    expect(folded.shown).toHaveLength(COLLAPSED_TARGETS);
+    expect(folded.hidden).toBe(1);
+  });
+
+  it('三十个包名：显示 6 条、藏 24 条，两者相加等于总量', () => {
+    const many = Array.from({ length: 30 }, (_, i) => `com.example.app${i}`);
+    const folded = foldTargets(many);
+    expect(folded.shown).toHaveLength(6);
+    expect(folded.hidden).toBe(24);
+    expect(folded.shown.length + folded.hidden).toBe(many.length);
+    // 显示的必须是原顺序的前几条，不能被打乱 —— 用户核对的是自己勾的那批
+    expect(folded.shown[0]).toBe('com.example.app0');
+    expect(folded.shown[5]).toBe('com.example.app5');
+  });
+
+  it('上限可覆盖，且负数或小数被规整成非负整数', () => {
+    const three = ['a', 'b', 'c'];
+    expect(foldTargets(three, 1)).toEqual({ shown: ['a'], hidden: 2 });
+    expect(foldTargets(three, -5)).toEqual({ shown: [], hidden: 3 });
+    expect(foldTargets(three, 2.9)).toEqual({ shown: ['a', 'b'], hidden: 1 });
+  });
+
+  it('折叠不改动入参 —— 视图层拿的是同一个数组', () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+    foldTargets(many);
+    expect(many).toHaveLength(7);
   });
 });

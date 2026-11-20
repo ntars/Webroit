@@ -67,6 +67,13 @@ function distStats() {
   const total = all.reduce((s, f) => s + statSync(f).size, 0);
 
   const byPattern = (re) => all.find((f) => re.test(f));
+  /*
+   * 图标合计：README 的 12.1 表格里有一行「图标合计」，历轮从未被校验过 ——
+   * 换一次图标导出尺寸，这一格就静静变成错数，而其余四行仍然全绿。
+   * 口径写死在扩展名上（png / svg，除去 favicon 与 maskable 之外全算图标），
+   * 与文档里「192 / 512 / maskable / apple-touch」的说明一致。
+   */
+  const icons = all.filter((f) => /icons\/.*\.(png|svg)$/.test(f));
   const entry = byPattern(/assets\/index-.*\.js$/);
   const css = byPattern(/assets\/index-.*\.css$/);
   const adb = byPattern(/assets\/adb-.*\.js$/);
@@ -88,6 +95,7 @@ function distStats() {
     htmlGz: gz(html),
     firstScreenRaw: raw(entry) + raw(css) + raw(html),
     firstScreenGz: gz(entry) + gz(css) + gz(html),
+    iconBytes: icons.reduce((sum, f) => sum + statSync(f).size, 0),
   };
 }
 
@@ -232,6 +240,35 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
       okRaw && okGz
         ? pass(`${label} 体积`, `${kb(rawB)} / ${kb(gzB)} KB`)
         : fail(`${label} 体积`, `${kb(rawB)} / ${kb(gzB)} KB`, `${mm[1]} / ${mm[2]} KB`);
+    }
+
+    /*
+     * 图标合计与首屏合计。
+     *
+     * 这两行从前没有判据：图标那一格是四个 PNG 相加，首屏那一格是
+     * JS + CSS + HTML 原体相加，都要能重算。首屏的 gzip 那一半只核 5% 容差 ——
+     * 三个文件各自 gzip 后再相加，与整体压缩的差别在 1 KB 量级。
+     */
+    const iconRow = readme.match(/图标合计 \| ([\d.]+) KB/);
+    iconRow
+      ? near(Number(iconRow[1]), d.iconBytes / 1024, 0.03)
+        ? pass('图标合计体积', kb(d.iconBytes))
+        : fail('图标合计体积', kb(d.iconBytes), iconRow[1])
+      : fail('README 图标合计条目', '存在', '未找到');
+
+    const firstRow = readme.match(/\*\*首屏合计\*\* \| \*\*约 ([\d.]+) KB\*\* \| \*\*约 ([\d.]+) KB\*\*/);
+    if (!firstRow) {
+      fail('README 首屏合计条目', '存在', '未找到');
+    } else {
+      const okRaw = near(Number(firstRow[1]), d.firstScreenRaw / 1024, 0.03);
+      const okGz = near(Number(firstRow[2]), d.firstScreenGz / 1024, 0.05);
+      okRaw && okGz
+        ? pass('首屏合计体积', `${kb(d.firstScreenRaw)} / ${kb(d.firstScreenGz)} KB`)
+        : fail(
+            '首屏合计体积',
+            `${kb(d.firstScreenRaw)} / ${kb(d.firstScreenGz)} KB`,
+            `${firstRow[1]} / ${firstRow[2]} KB`,
+          );
     }
   }
 }
