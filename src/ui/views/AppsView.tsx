@@ -22,7 +22,8 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
-import { indexOutcomes, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import { indexOutcomes, markPredicate, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import { MarksBar } from '@/ui/components/MarksBar';
 import { disableApp, disableApps, enableApp, enableApps, stopApp, uninstallApps } from '@/ui/state/mutations';
 
 interface Props {
@@ -64,6 +65,14 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
    */
   const [marks, setMarks] = useState<Map<string, RowMark>>(() => new Map());
   const [onlyFailed, setOnlyFailed] = useState(false);
+  /*
+   * 筛选判据带上「有标记」这一条。
+   *
+   * 刷新列表时 `load()` 会把「行已不存在」的标记清掉 —— 若那几条恰好是全部标记，
+   * `marks.size` 归零、标记条整个不渲染，而 `onlyFailed` 仍为真：
+   * 列表空着，屏幕上没有任何控件能切回来。与品牌专区同一处理。
+   */
+  const filtering = onlyFailed && marks.size > 0;
 
   const load = async () => {
     if (!current || loading) return;
@@ -97,15 +106,21 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
   // 筛选与搜索在内存里做，切换即时生效，不重新读设备
   const filtered = useMemo(() => {
     const key = keyword.trim().toLowerCase();
+    /*
+     * 「只看未成功」的判定与品牌专区共用 `markPredicate()`。
+     * 两边各写一遍 `marks.has()` 看着无害，但它正是上一轮
+     * 「一边可筛、一边只能滚着找」的成因。
+     */
+    const keepMarked = markPredicate(marks, filtering);
     return entries.filter((entry) => {
-      if (onlyFailed && !marks.has(entry.name)) return false;
+      if (!keepMarked(entry.name)) return false;
       if (filter === 'third' && entry.system) return false;
       if (filter === 'system' && !entry.system) return false;
       if (filter === 'disabled' && !entry.disabled) return false;
       if (key && !entry.name.toLowerCase().includes(key)) return false;
       return true;
     });
-  }, [entries, filter, keyword, onlyFailed, marks]);
+  }, [entries, filter, keyword, filtering, marks]);
 
   const toggle = (name: string) => {
     setSelected((prev) => {
@@ -299,34 +314,19 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
         {/*
           * 只看未成功：失败与未执行项的唯一出口。
           *
-          * 只在真有未成功项时出现 —— 全成功时给一个点了没反应的开关，
-          * 等于让用户怀疑自己漏看了什么。
+          * 条本身由 `MarksBar` 渲染，与品牌专区共用同一个组件 ——
+          * 两处各写一遍的代价是「一边有开关、一边没有」。
           */}
-        {marks.size > 0 && (
-          <div class="apps__marks-bar">
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              data-active={onlyFailed}
-              onClick={() => setOnlyFailed((prev) => !prev)}
-            >
-              {onlyFailed ? `显示全部（${entries.length}）` : `只看未成功（${marks.size}）`}
-            </button>
-            <span class="apps__marks-tip">
-              上次操作有 {marks.size} 个没成功，行内已标出原因
-            </span>
-            <button
-              type="button"
-              class="btn btn--ghost btn--sm"
-              onClick={() => {
-                setMarks(new Map());
-                setOnlyFailed(false);
-              }}
-            >
-              清除标记
-            </button>
-          </div>
-        )}
+        <MarksBar
+          marked={marks.size}
+          onlyMarked={filtering}
+          total={entries.length}
+          onToggle={() => setOnlyFailed((prev) => !prev)}
+          onClear={() => {
+            setMarks(new Map());
+            setOnlyFailed(false);
+          }}
+        />
 
         {selected.size > 0 && (
           <div class="apps__batch">
@@ -383,7 +383,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
                   <span class="spinner" />
                   <div>正在读取应用列表（首次读取约需数秒）…</div>
                 </>
-              ) : onlyFailed ? (
+              ) : filtering ? (
                 /*
                  * 「只看未成功」而结果为空：只可能是当前分类 / 搜索词把那些行挡住了。
                  * 这时还沿用「没有匹配的应用 + 建议切到其他分类」会把原因说错 ——

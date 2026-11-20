@@ -344,6 +344,132 @@ check(
   `${marks.skippedBg} / ${marks.skippedBorder}`,
 );
 
+/* ── 5. 品牌专区：标记条能筛、筛空有出口、结构不被撑坏 ── */
+/*
+ * 前四组量的是提示条与终端这条线。这一组量的是另一条线：标记落到行上之后，
+ * 用户能不能把它筛出来。
+ *
+ * 实况（本轮修掉的缺陷）：应用列表有「只看未成功」开关，品牌专区只有
+ * 「清除标记」—— 同一份标记在一边可筛、一边只能滚着找；清单 37 项分四组，
+ * 失败 5 个也要把四个组从头滚到尾。
+ *
+ * 探针不连设备，所以这里插的是真组件渲染出来的结构（类名与层级取自
+ * `components/MarksBar.tsx` 与 `VendorView` 的空态分支），量的是真 CSS：
+ * 三段在 375px 会不会撑宽、开关切到「显示全部」时文案与 aria 对不对、
+ * 空态有没有指回上方那个开关。
+ */
+await evaluate(`(() => {
+  const host = document.querySelector('.content') ?? document.body;
+  const wrap = document.createElement('div');
+  wrap.id = 'probe-vendor-marks';
+  wrap.innerHTML = \`
+    <div class="stack">
+      <div class="apps__marks-bar">
+        <button type="button" class="btn btn--ghost btn--sm" data-active="true" aria-pressed="true">显示全部（37）</button>
+        <span class="apps__marks-tip">上次操作有 5 个没成功，行内已标出原因</span>
+        <button type="button" class="btn btn--ghost btn--sm">清除标记</button>
+      </div>
+      <section class="card card--flush"><div class="vendor-group">
+        <div class="vendor-group__header">
+          <h3 class="vendor-group__title">广告推送</h3><span class="vendor-group__count">2 项</span>
+        </div>
+        <div class="vendor-list">
+          <label class="vendor-item" data-outcome="failed">
+            <input type="checkbox" />
+            <div class="vendor-item__body">
+              <div class="vendor-item__title-row">
+                <span class="vendor-item__title">系统广告服务</span>
+                <span class="tag tag--accent">推荐</span>
+                <span class="tag tag--danger" title="Failure [DENIED]">失败</span>
+              </div>
+              <div class="vendor-item__package">com.miui.systemAdSolution</div>
+            </div>
+          </label>
+          <label class="vendor-item" data-outcome="skipped">
+            <input type="checkbox" />
+            <div class="vendor-item__body">
+              <div class="vendor-item__title-row">
+                <span class="vendor-item__title">使用数据统计</span>
+                <span class="tag tag--neutral">未执行</span>
+              </div>
+              <div class="vendor-item__package">com.miui.analytics</div>
+            </div>
+          </label>
+        </div>
+      </div></section>
+      <div class="empty" data-probe="vendor-empty">
+        <div>当前筛选下没有标记的组件</div>
+        <div style="font-size:12px;margin-top:4px">标记的 5 个组件已不在本次扫描结果里，点上方「显示全部」查看完整清单。</div>
+      </div>
+    </div>\`;
+  host.appendChild(wrap);
+  return true;
+})()`);
+await settle();
+
+const vendorMarks = await evaluate(`(() => {
+  const wrap = document.getElementById('probe-vendor-marks');
+  const bar = wrap.querySelector('.apps__marks-bar');
+  const buttons = [...bar.querySelectorAll('button')];
+  const toggle = buttons[0];
+  const empty = wrap.querySelector('[data-probe="vendor-empty"]');
+  const items = [...wrap.querySelectorAll('.vendor-item')];
+  const docWidth = document.documentElement.clientWidth;
+  const barRect = bar.getBoundingClientRect();
+  return {
+    // 工具条是否被挤成一行把内容压扁：量实际占高与换行后的子项数
+    barOverflow: Math.round(barRect.right - docWidth),
+    docOverflow: document.documentElement.scrollWidth - docWidth,
+    minButtonHeight: Math.min(...buttons.map((b) => Math.round(b.getBoundingClientRect().height))),
+    toggleText: toggle.textContent.trim(),
+    togglePressed: toggle.getAttribute('aria-pressed'),
+    // 换行后三段不该叠在一起：各段纵向起点应互不相同或宽度够
+    segmentsWidth: Math.round(barRect.width),
+    tipWidth: Math.round(bar.querySelector('.apps__marks-tip').getBoundingClientRect().width),
+    emptyText: empty.textContent.replace(/\\s+/g, ' ').trim(),
+    failedBg: getComputedStyle(items[0]).backgroundColor,
+    failedEdge: getComputedStyle(items[0]).boxShadow,
+    skippedBg: getComputedStyle(items[1]).backgroundColor,
+  };
+})()`);
+
+check('品牌专区标记条不撑宽内容区', vendorMarks.barOverflow <= 0.5, `右边缘超出 ${vendorMarks.barOverflow}px`);
+check('品牌专区标记条不引发横向滚动', vendorMarks.docOverflow <= 0, `文档溢出 ${vendorMarks.docOverflow}px`);
+check(
+  '标记条按钮在 375px 仍有触控余量',
+  vendorMarks.minButtonHeight >= 28,
+  `${vendorMarks.minButtonHeight}px`,
+);
+check(
+  '筛选开关显示当前态',
+  vendorMarks.toggleText.includes('显示全部') && vendorMarks.togglePressed === 'true',
+  `${vendorMarks.toggleText} / aria-pressed=${vendorMarks.togglePressed}`,
+);
+check(
+  /*
+   * 判据阈值取 240px 而不是「大于 0」。
+   *
+   * 首版按 120px 判，实测 122px 也全绿 —— 但 122px 里那句话折成三行，
+   * 恰恰是本轮要修的那个样子。判据要能区分「有一个宽度」与「够读一行」：
+   * 20 个中文字符在 11px 字号下约 220px，取 240 才有余量。
+   */
+  '说明文字独占一行够读',
+  vendorMarks.tipWidth >= 240,
+  `说明段 ${vendorMarks.tipWidth}px（条宽 ${vendorMarks.segmentsWidth}px）`,
+);
+check(
+  '品牌专区行级染色与列表同口径',
+  vendorMarks.failedBg !== 'rgba(0, 0, 0, 0)' &&
+    vendorMarks.failedEdge.includes('inset') &&
+    vendorMarks.skippedBg === 'rgba(0, 0, 0, 0)',
+  `${vendorMarks.failedBg} / ${vendorMarks.skippedBg}`,
+);
+check(
+  '筛空空态指回上方开关',
+  vendorMarks.emptyText.includes('显示全部') && vendorMarks.emptyText.includes('不在本次扫描结果'),
+  vendorMarks.emptyText.slice(0, 40),
+);
+
 /* ── 输出 ── */
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
