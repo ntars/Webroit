@@ -97,7 +97,7 @@ export function disableApps(services: Services, names: string[]): Promise<Outcom
       confirm: {
         title: `批量冻结 ${names.length} 个应用`,
         reason: '所选应用会从桌面消失且不再后台运行，随时可以解冻恢复。',
-        detail: names.join('、'),
+        detail: names,
         confirmLabel: '冻结',
       },
     },
@@ -138,7 +138,7 @@ export function uninstallApps(services: Services, names: string[]): Promise<Outc
         title: `批量卸载 ${names.length} 个应用`,
         reason:
           '所选应用将从设备上移除，普通应用的数据一并删除且无法撤销。系统应用会保留数据，可用「卸载与恢复」装回。',
-        detail: names.join('、'),
+        detail: names,
         confirmLabel: '卸载',
       },
     },
@@ -167,7 +167,7 @@ export function disableVendor(
       confirm: {
         title: `停用 ${packages.length} 个系统组件`,
         reason: '所选组件会被停用，效果等同于系统设置里的「停用」。随时可以在此恢复。',
-        detail: packages.join('、'),
+        detail: packages,
         confirmLabel: '停用',
       },
     },

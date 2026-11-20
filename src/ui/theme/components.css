@@ -768,18 +768,70 @@ textarea.input {
 }
 
 /*
- * 目标清单用次级小字并限制高度：批量卸载可能勾了三十个包名，
- * 全铺开会把「确认」按钮顶出视口 —— 那会让用户以为按钮坏了。
+ * 目标清单：计数常驻框外，条目折叠在框内。
  *
- * 高度改用「视口比例 + 上限」：矮视口下 96px 的固定值会和正文其它部分
- * 抢空间，把整张卡片推过视口。22vh 在 320px 高的横屏里只占 70px，
- * 240px 的上限保证大屏不会铺得太长。
+ * 为什么计数不能放进滚动框：它会随内容一起滚出去，而「一共几项」
+ * 恰恰是用户判断「我在确认多大范围」的唯一依据 —— 实测 30 个包名时
+ * 812×375 只露出 42%，框内没有任何地方能看出这一点。
+ */
+.confirm-sheet__targets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 0;
+}
+
+.confirm-sheet__targets-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.confirm-sheet__targets-count {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/*
+ * 「还有 N 项」是按钮而不是提示语：它必须能被点中，也得能用键盘触发。
+ * 视觉仍是小字，但命中区按触控补足 —— 尺寸规则统一放在文件末尾那段
+ * `(max-width: 768px), (pointer: coarse)` 里，这里只管样子。
+ */
+.confirm-sheet__more {
+  flex: none;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.confirm-sheet__more:hover {
+  background: var(--bg-sunken);
+}
+
+/*
+ * 清单本体。
+ *
+ * 折叠态最多 6 行，限高 `min(240px, 22vh)` 只在展开态才真正起作用：
+ * 812×375 的 22vh 只有 82px，六行 16.5px 约 99px —— 会滚一点，
+ * 但「还有 N 项」这个出口在框外，滚不到也看得见。
+ *
+ * 用列表而不是一段文本：条目之间需要视觉分隔，三十个包名连成一片时
+ * 眼睛分不出哪里是一个包名的结尾。`word-break: break-all` 保留，
+ * 包名里没有空格，长包名必须能在任意位置折行。
  */
 .confirm-sheet__detail {
   max-height: min(240px, 22vh);
   overflow-y: auto;
   overscroll-behavior: contain;
+  margin: 0;
   padding: var(--space-2) var(--space-3);
+  list-style: none;
   border-radius: var(--radius-sm);
   background: var(--bg-sunken);
   font-family: var(--font-mono);
@@ -787,6 +839,22 @@ textarea.input {
   color: var(--text-tertiary);
   line-height: var(--leading-normal);
   word-break: break-all;
+}
+
+.confirm-sheet__target + .confirm-sheet__target {
+  margin-top: var(--space-1);
+}
+
+/*
+ * 自由文本补充说明（非清单形态的 `detail`）。
+ *
+ * 与清单分开：它是一句话，不需要等宽字体，也不该被限高 ——
+ * 限高是为了不让三十个包名顶出按钮，一句话被截断就只剩半句人话。
+ */
+.confirm-sheet__note {
+  font-size: var(--text-xs);
+  color: var(--text-tertiary);
+  line-height: var(--leading-normal);
 }
 
 /*
@@ -822,7 +890,8 @@ textarea.input {
   .segmented__item,
   .nav-item,
   .select,
-  .select--compact {
+  .select--compact,
+  .confirm-sheet__more {
     min-height: 44px;
   }
 

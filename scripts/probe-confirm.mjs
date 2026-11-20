@@ -162,7 +162,7 @@ await evaluate(`
     window.__answer = m.askConfirm({
       title: '批量卸载 2 个应用',
       reason: '所选应用将从设备上移除，数据一并删除且无法撤销。',
-      detail: 'com.demo.one、com.demo.two',
+      detail: ['com.demo.one', 'com.demo.two'],
       confirmLabel: '卸载',
       word: '确认',
     });
@@ -178,7 +178,7 @@ const shown = await evaluate(`(() => {
   const cancelBtn = [...sheet.querySelectorAll('button')].find(b => b.classList.contains('btn--secondary'));
   return {
     title: sheet.querySelector('.confirm-sheet__title')?.textContent,
-    detail: sheet.querySelector('.confirm-sheet__detail')?.textContent,
+    detail: [...sheet.querySelectorAll('.confirm-sheet__target')].map(li => li.textContent).join('、'),
     hasInput: Boolean(sheet.querySelector('input')),
     okDisabled: okBtn?.disabled,
     cancelDisabled: cancelBtn?.disabled,
@@ -293,7 +293,7 @@ await new Promise((r) => setTimeout(r, 300));
 await evaluate(`
   window.__answer4 = null;
   import('/src/ui/state/confirm.ts').then(m => {
-    window.__answer4 = m.askConfirm({ title: '批量卸载 30 个应用', reason: '所选应用将从设备上移除。', detail: Array.from({length:30},(_,i)=>'com.demo.app'+i).join('、'), confirmLabel: '卸载', word: '确认' });
+    window.__answer4 = m.askConfirm({ title: '批量卸载 30 个应用', reason: '所选应用将从设备上移除。', detail: Array.from({length:30},(_,i)=>'com.demo.app'+i), confirmLabel: '卸载', word: '确认' });
   })
 `);
 await settle();
@@ -307,15 +307,95 @@ const geometry = await evaluate(`(() => {
     sheetW: Math.round(sheet.getBoundingClientRect().width),
     btnHeights: rects.map(r => Math.round(r.height)),
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
-    detailScrolls: (() => { const d = sheet.querySelector('.confirm-sheet__detail'); return d ? d.scrollHeight > d.clientHeight : null; })(),
     inViewport: rects.every(r => r.right <= window.innerWidth && r.left >= 0),
   };
 })()`);
 
 check('窄屏按钮高度 ≥44px', geometry?.btnHeights?.every((h) => h >= 44) === true, `${geometry?.btnHeights?.join(' / ')}`);
 check('窄屏无横向溢出', geometry?.overflow === false, `弹层宽 ${geometry?.sheetW}px`);
-check('30 个包名的长清单限高可滚动', geometry?.detailScrolls === true, '避免把确认键顶出视口');
 check('按钮全部留在视口内', geometry?.inViewport === true);
+
+/*
+ * ── 8b. 目标清单的总量与折叠 ──
+ *
+ * 这一段守的是「勾了三十个包，看不看得出自己勾了多少」。
+ *
+ * 实况（本轮实测）：`detail` 是 `names.join('、')` 拼出来的一坨文本，
+ * 弹层拿到的只是 529 个字符，数不出总数也说不清还有多少没露出来 ——
+ * 375×812 只显示 72%，812×375 只显示 42%，而界面上没有任何提示。
+ *
+ * 四条断言从「看得见总量」推到「拿得到全量」：
+ * 1. 计数常驻且等于真实条数
+ * 2. 折叠态只渲染 6 条，剩余量 = 总量 - 6
+ * 3. 点「还有 N 项」后 30 条全部在 DOM 里，且按钮变成「收起」
+ * 4. 展开态下两个动作按钮仍然点得到 —— 折叠不能以把按钮挤出去为代价
+ */
+const folded = await evaluate(`(() => {
+  const sheet = document.querySelector('.confirm-sheet');
+  if (!sheet) return null;
+  const count = sheet.querySelector('.confirm-sheet__targets-count');
+  const more = sheet.querySelector('.confirm-sheet__more');
+  return {
+    countText: count?.textContent ?? null,
+    rows: sheet.querySelectorAll('.confirm-sheet__target').length,
+    moreText: more?.textContent ?? null,
+    moreAria: more?.getAttribute('aria-expanded') ?? null,
+    moreHeight: more ? Math.round(more.getBoundingClientRect().height) : 0,
+    moreHittable: more ? (() => {
+      const r = more.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(hit && (hit === more || more.contains(hit)));
+    })() : false,
+  };
+})()`);
+
+check('清单总量常驻可见', folded?.countText === '共 30 项', folded?.countText ?? '未渲染');
+check('折叠态只显示 6 条', folded?.rows === 6, `${folded?.rows} 条`);
+check('折叠态标出剩余条数', folded?.moreText === '还有 24 项', folded?.moreText ?? '无展开键');
+check('「还有 N 项」可点中且声明未展开', folded?.moreHittable === true && folded?.moreAria === 'false');
+/*
+ * 展开键的命中区高度。
+ *
+ * 这一条是本轮反向探针逼出来的：先只查「点得到」，把 CSS 里那条
+ * `min-height: 44px` 摘掉后探针依然全绿 —— 32px 的按钮当然点得到，
+ * 只是手指在手机上容易点到旁边。判据缺的不是「能不能点」，是「够不够大」。
+ * 44px 与全站按钮同一把尺子（Apple HIG 的最小触控目标）。
+ */
+check(
+  '展开键命中区 ≥44px',
+  folded?.moreHeight >= 44,
+  `${folded?.moreHeight}px`,
+);
+
+await evaluate(`document.querySelector('.confirm-sheet__more').click()`);
+await settle();
+
+const expandedView = await evaluate(`(() => {
+  const sheet = document.querySelector('.confirm-sheet');
+  const more = sheet.querySelector('.confirm-sheet__more');
+  const btns = [...sheet.querySelectorAll('.confirm-sheet__actions .btn')];
+  return {
+    rows: sheet.querySelectorAll('.confirm-sheet__target').length,
+    moreText: more?.textContent ?? null,
+    moreAria: more?.getAttribute('aria-expanded') ?? null,
+    btnsHittable: btns.every(b => {
+      const r = b.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(hit && (hit === b || b.contains(hit)));
+    }),
+  };
+})()`);
+
+check('展开后 30 条全部在 DOM 里', expandedView?.rows === 30, `${expandedView?.rows} 条`);
+check('展开后按钮改为「收起」并声明已展开', expandedView?.moreText === '收起' && expandedView?.moreAria === 'true');
+check('展开态下两个动作按钮仍点得到', expandedView?.btnsHittable === true, '折叠不能以把按钮挤出视口为代价');
+
+await evaluate(`document.querySelector('.confirm-sheet__more').click()`);
+await settle();
+check(
+  '收起后回到 6 条',
+  (await evaluate(`document.querySelectorAll('.confirm-sheet__target').length`)) === 6,
+);
 
 /*
  * ── 9. 视口高度扫描：矮屏下标题与两个按钮都必须在视口内 ──
@@ -357,7 +437,7 @@ for (const vp of HEIGHT_SWEEP) {
       window.__h = m.askConfirm({
         title: '批量卸载 30 个应用',
         reason: '所选应用将从设备上移除，普通应用的数据一并删除且无法撤销。系统应用会保留数据，可用「卸载与恢复」装回。',
-        detail: Array.from({length:30},(_,i)=>'com.example.demoapp'+i).join('、'),
+        detail: Array.from({length:30},(_,i)=>'com.example.demoapp'+i),
         confirmLabel: '卸载',
         word: '确认',
       });

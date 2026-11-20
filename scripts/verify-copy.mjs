@@ -1450,6 +1450,124 @@ if (!componentsCss || !layoutCss) {
   }
 }
 
+/* ─────────────── L. 目标清单必须数得出总量，不能是一坨拼串 ─────────────── */
+/*
+ * 这一段守的是「勾了三十个包，看不看得出自己勾了多少」。
+ *
+ * 实况：批量动作把目标清单 `names.join('、')` 拼成一句字符串塞进 `detail`，
+ * 弹层拿到的只是 529 个字符 —— 它数不出「一共几个」，也说不出「还有多少没露出来」。
+ * 实测 375×812 只显示 72%、812×375 只显示 42%、1440×900 才 100%，
+ * 三个视口下界面上都没有任何总量提示。一个只能看到四成的目标清单，
+ * 等于让人凭前半截包名确认「卸载这三十个」。
+ *
+ * 静态这边断三条，对应缺陷的三个层次：
+ *   1. 类型层：`detail` 必须同时接受数组，且存在折叠纯函数
+ *   2. 数据层：批量动作交数组，不许再 `join('、')` 拼串
+ *   3. 呈现层：弹层有常驻计数与展开键，且计数在滚动框**外面**
+ *
+ * 第 3 条的「框外」为什么要查：把计数写进 `.confirm-sheet__detail` 里
+ * 也能显示，但它会随清单一起滚出去 —— 恰恰是用户最需要它的那一眼看不见。
+ */
+const confirmStateCode = codeOf('src/ui/state/confirm.ts');
+const mutationsCode = codeOf('src/ui/state/mutations.ts');
+
+if (!confirmStateCode || !mutationsCode || !confirmSheetCode) {
+  fail('目标清单总量', 'confirm.ts / mutations.ts / ConfirmSheet.tsx', '缺失', '三者缺一，折叠链路就断了');
+} else if (!/detail\?:\s*string\s*\|\s*readonly string\[\]/.test(confirmStateCode)) {
+  fail(
+    '目标清单类型',
+    'ConfirmRequest.detail 只接受 string',
+    '不接受数组',
+    '拼成一坨文本之后，弹层数不出总量也说不清还剩几条 —— 实测 812×375 只露出 42%',
+  );
+} else if (!/export function foldTargets\s*\(/.test(confirmStateCode)) {
+  fail('目标清单折叠', 'export function foldTargets', '缺失', '折叠逻辑散在组件里，边界算错时表现为「还有 0 项」这种看着没问题的按钮');
+} else {
+  pass('目标清单类型', 'detail 接受自由文本与目标数组两种形态，折叠由 foldTargets 统一算');
+}
+
+// 数据层：三处批量动作交数组
+if (mutationsCode) {
+  const joined = [...mutationsCode.matchAll(/detail:\s*(names|packages|list|targets)\.join\s*\(/g)].map(
+    (m) => m[0],
+  );
+  const arrayDetails = [...mutationsCode.matchAll(/detail:\s*(names|packages|list|targets),/g)].length;
+  if (joined.length > 0) {
+    fail(
+      '批量目标交数组',
+      `仍有 ${joined.length} 处 join：${joined.join('、')}`,
+      '拼串后总量信息丢失',
+      '弹层只能看到一个长字符串，数不出「共几个」；改交数组，计数与折叠都从长度得出',
+    );
+  } else if (arrayDetails < 3) {
+    fail(
+      '批量目标交数组',
+      `只有 ${arrayDetails} 处交数组`,
+      '少于三处',
+      '批量冻结 / 批量卸载 / 停用组件三条路径都要交数组，漏一条就有一条看不到总量',
+    );
+  } else {
+    pass('批量目标交数组', `${arrayDetails} 处批量动作交数组，不再拼串`);
+  }
+}
+
+// 呈现层：计数常驻框外 + 展开键 + 折叠默认
+{
+  const hasCount = /confirm-sheet__targets-count/.test(confirmSheetCode);
+  const hasMore = /confirm-sheet__more/.test(confirmSheetCode);
+  const hasAria = /aria-expanded=/.test(confirmSheetCode);
+  /*
+   * 计数必须在 `.confirm-sheet__targets-head` 里，而不是 `.confirm-sheet__detail` 里。
+   * 判据写成「head 段落在 detail 段之前，且 count 出现在前者之中」——
+   * 只看「文本里有 count 类名」的话，把它挪进滚动框照样通过。
+   */
+  const headAt = confirmSheetCode.indexOf('confirm-sheet__targets-head');
+  const countAt = confirmSheetCode.indexOf('confirm-sheet__targets-count');
+  const detailAt = confirmSheetCode.indexOf('confirm-sheet__detail');
+  const countOutsideBox = headAt >= 0 && countAt > headAt && detailAt > countAt;
+
+  if (!hasCount || !hasMore) {
+    fail(
+      '弹层显示清单总量',
+      `计数 ${hasCount} / 展开键 ${hasMore}`,
+      '缺一',
+      '用户勾了三十个却只看到前几条，且没有任何地方告诉他这一点',
+    );
+  } else if (!hasAria) {
+    fail('弹层显示清单总量', 'aria-expanded', '缺失', '「还有 N 项」是开关，读屏要能说出它是开还是关');
+  } else if (!countOutsideBox) {
+    fail(
+      '清单总量在滚动框外',
+      '计数落在了 .confirm-sheet__detail 之内',
+      '会随清单滚走',
+      '总量恰恰是滚动时最需要的那一眼，放进滚动框等于最需要时看不见',
+    );
+  } else {
+    /*
+     * 展开键的命中区也要进 44px 那段规则里。
+     *
+     * 反向探针实测过：只查「点得到」时，把这条 `min-height` 摘掉后
+     * 探针仍全绿 —— 26px 的按钮当然点得到，只是手机上容易点到旁边。
+     * 判据缺的不是「能不能点」，是「够不够大」。
+     */
+    // 与 K 段同一把定位方式：先找含 min-height: 44px 的媒体查询块，再看块内有没有展开键
+    const touchBlock = /@media([^{]*)\{([\s\S]*?min-height:\s*44px[\s\S]*?)\n\}/.exec(
+      componentsCss ?? '',
+    );
+    const touchBody = touchBlock ? touchBlock[1] + touchBlock[2] : '';
+    if (!/\.confirm-sheet__more/.test(touchBody)) {
+      fail(
+        '展开键命中区',
+        '.confirm-sheet__more 未进 44px 规则',
+        '命中区不足',
+        '实测 26px：看得见、点得中，但手指在手机上容易点到旁边',
+      );
+    } else {
+      pass('弹层显示清单总量', '计数常驻框外 + 「还有 N 项」带 aria-expanded 的展开键，命中区 44px');
+    }
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);
