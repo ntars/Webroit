@@ -86,11 +86,24 @@
   overflow-y: auto;
 }
 
+/*
+ * 为什么需要 `flex-shrink: 0`：这是**桌面矮窗口**的问题，不是触控的问题。
+ *
+ * `.sidebar__nav` 是 `flex:1` + `overflow-y:auto` 的纵向 flex 容器，
+ * 子项默认 `flex-shrink:1`，于是视口一矮就等比压扁 —— 1440×380 实测
+ * 九个导航项各 25px（声明是 34px），文字被拦腰截断，而容器明明可以滚。
+ * 触控设备的 44px 由 `min-height` 兜住（见 `components.css`），
+ * 那条约束在鼠标设备上不生效，所以这一条不能省。
+ *
+ * 让它不参与收缩，装不下时由 `.sidebar__nav` 的 `overflow-y:auto` 滚动 ——
+ * 那本来就是这个容器的职责，压扁子项反而把「可滚」退化成了「不可读」。
+ */
 .nav-item {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   height: 34px;
+  flex-shrink: 0;
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);

@@ -28,14 +28,53 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const JSON_OUT = process.argv.includes('--json');
 
-/** 四档宽度：手机竖屏 / 平板竖屏 / 平板横屏 / 桌面 */
-const WIDTHS = [375, 768, 1024, 1440];
+/**
+ * 视口矩阵：宽度 × 高度两维。
+ *
+ * 上一版只有四档宽度、高度统统写死 900px。本轮把高度加进来才看清：
+ * 手机横屏（812×375）下侧边栏九个导航项被 flex 压扁到 **24px**，
+ * 顶栏按钮 26px —— 全部低于 44px 命中区，而四档宽度在全绿时一句都没提。
+ * 因为 375 / 768 / 1024 / 1440 配 900px 高，纵向从来没紧张过。
+ *
+ * `touch` 标记这一档是不是手指操作的设备。它决定两件事：
+ * 1. 审计要不要开触控模拟（`Emulation.setTouchEmulationEnabled`）——
+ *    不开的话 `(pointer: coarse)` 永远是 false，按它写的样式一条都不生效；
+ * 2. 要不要按 44px 判命中区。判据读页面自己的 `matchMedia('(pointer: coarse)')`，
+ *    而不是这里的标记 —— 审计要量「浏览器实际认成了什么」，不是「我以为它认成了什么」。
+ */
+const VIEWPORTS = [
+  { w: 375, h: 812, touch: true, label: '手机竖屏' },
+  { w: 768, h: 1024, touch: true, label: '平板竖屏' },
+  { w: 1024, h: 768, touch: false, label: '平板横屏' },
+  { w: 1440, h: 900, touch: false, label: '桌面' },
+  { w: 812, h: 375, touch: true, label: '手机横屏' },
+  { w: 768, h: 500, touch: true, label: '平板矮窗' },
+  { w: 1024, h: 600, touch: false, label: '桌面矮窗' },
+  /*
+   * 1440×420：笔记本外接 1366×768 屏再被浏览器工具栏与书签栏吃掉一截之后
+   * 常见的高度。这一档不是为了凑数 —— `nav-item` 的 `flex-shrink` 缺陷
+   * 只在「高度装不下九个导航项」时出现（约 420px 以下），
+   * 1024×600 实测仍是 34px，全绿。少这一档，那条修复就没有判据守着。
+   */
+  { w: 1440, h: 420, touch: false, label: '桌面极矮' },
+];
 /** 导航里的分区 id，逐个点进去量 */
 const MODULES = ['device', 'apps', 'display', 'files', 'system', 'battery', 'vendor', 'terminal', 'audit'];
-/** 窄屏判定阈值：低于它才检查触控目标 */
+/** 窄屏判定阈值：低于它按 44px 判命中区（触控设备另有判据，见 VIEWPORTS 注释） */
 const TOUCH_BREAKPOINT = 768;
 /** WCAG 2.5.5 / Apple HIG 的最小可点区域 */
 const MIN_TARGET = 44;
+
+/**
+ * 导航项的声明高度下限（`layout.css` 的 `height: 34px` 减去 1px 舍入）。
+ *
+ * 为什么鼠标设备也要管这一个尺寸：44px 那条是「手指点得中」，
+ * 而这条是「字看得清」。1440×380 的矮桌面窗口实测九项各被压到 25px，
+ * 中文标签上下各被截掉半行 —— 不是点不中，是读不出来。两者是不同缺陷，
+ * 判据也不能合并：把桌面的按钮一律拉到 44px 会让界面变臃肿，
+ * 但「导航项不许被压得比声明值矮」对任何指针设备都成立。
+ */
+const NAV_ITEM_MIN = 33;
 
 const MIME = {
   '.html': 'text/html',
@@ -87,7 +126,7 @@ if (!CHROME) {
 }
 
 /** 起一个 Chrome 并拿到 CDP 连接 */
-async function launch(width) {
+async function launch(vp) {
   const child = spawn(
     CHROME,
     [
@@ -95,8 +134,8 @@ async function launch(width) {
       '--disable-gpu',
       '--no-sandbox',
       '--remote-debugging-port=0',
-      `--window-size=${width},900`,
-      `--user-data-dir=/tmp/chrome-layout-${process.pid}-${width}`,
+      `--window-size=${vp.w},${vp.h}`,
+      `--user-data-dir=/tmp/chrome-layout-${process.pid}-${vp.w}x${vp.h}`,
       `http://127.0.0.1:${port}/index.html`,
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -175,17 +214,24 @@ async function launch(width) {
  *   这种更隐蔽，页面上看不到滚动条，但那部分内容用户永远看不到。
  *   `.content` 就是 overflow-x:hidden，所以只查 scrollWidth 会漏掉真正的溢出。
  *
- * 触控目标只对窄屏（≤ 768px）判定：桌面端 26 / 32px 高的按钮是 macOS 常规尺寸，
- * 硬拉到 44px 只会让界面变得臃肿；而手指操作下 44px 才是可靠命中区。
+ * 触控目标按「设备是不是手指操作」判定，而不是按视口宽度。
+ *
+ * 上一版写的是 `vw <= 768`，于是 812×375 的手机横屏被当成桌面：
+ * 触控检查整段跳过，而那一档恰恰是问题最严重的 —— 九个导航项被压到 24px。
+ * 宽度不是判据，`(pointer: coarse)` 才是；这里读页面自己的 matchMedia，
+ * 不读外面传进来的期望值 —— 审计要量「浏览器实际认成了什么」。
  *
  * `scope` 是本次测量的范围选择器（可选）。弹层打开时传 `.guide-sheet`：
  * 那层遮罩本来就该盖住背景，把被盖住的按钮算成「点不到」是审计脚本自己搞错了对象。
  */
-const MEASURE = (touchBreakpoint, minTarget, scope) => `(() => {
+const MEASURE = (touchBreakpoint, minTarget, navItemMin, scope) => `(() => {
   const TOUCH_MAX = ${Number(touchBreakpoint)};
   const MIN_TARGET = ${Number(minTarget)};
+  const NAV_ITEM_MIN = ${Number(navItemMin)};
   const SCOPE = ${scope ? JSON.stringify(scope) : 'null'};
   const vw = window.innerWidth;
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const touch = coarse || vw <= TOUCH_MAX;
   const styleOf = (el) => getComputedStyle(el);
   const root = SCOPE ? document.querySelector(SCOPE) : document.body;
   if (SCOPE && !root) return null;
@@ -246,8 +292,8 @@ const MEASURE = (touchBreakpoint, minTarget, scope) => `(() => {
       }
     }
 
-    // 2. 触控目标（仅窄屏）
-    if (vw <= TOUCH_MAX) {
+    // 2. 触控目标（手指操作设备）
+    if (touch) {
       const clickable =
         el.tagName === 'BUTTON' ||
         el.tagName === 'SELECT' ||
@@ -288,17 +334,50 @@ const MEASURE = (touchBreakpoint, minTarget, scope) => `(() => {
    * 「看得到但点不到」是最典型的窄屏事故 —— 抽屉盖住内容、
    * 固定条压住首行按钮。用 elementFromPoint 打中心点，
    * 命中的不是自己也不是自己的后代，就说明它被什么东西挡住了。
+   *
+   * **必须先排除「被自己的滚动容器滚出去」**：视口一矮，侧边栏导航
+   * 与偏好面板正文都会出现滚动，此时第 10 个导航项的矩形仍在页面上，
+   * 但它已经被裁到容器外 —— 中心点命中的是紧挨着的页脚按钮。
+   * 不加这一条，矮视口下每个滚动列表都会报一条「被遮挡」，
+   * 而那不是缺陷（用户滚一下就能点到），是审计脚本自己搞错了对象。
+   * 反过来也不能直接跳过：把「滚出去」的条数单独记下来，
+   * 免得「没测」和「没问题」长得一样。
    */
+  const clipRectOf = (el) => {
+    let box = { left: 0, top: 0, right: vw, bottom: window.innerHeight };
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const cs2 = styleOf(n);
+      const oy = cs2.overflowY;
+      if (oy !== 'auto' && oy !== 'scroll' && oy !== 'hidden' && oy !== 'clip') continue;
+      const nr = n.getBoundingClientRect();
+      box = {
+        left: Math.max(box.left, nr.left),
+        top: Math.max(box.top, nr.top),
+        right: Math.min(box.right, nr.right),
+        bottom: Math.min(box.bottom, nr.bottom),
+      };
+    }
+    return box;
+  };
+
   const covered = [];
   const coveredSeen = new Set();
+  let scrolledOut = 0;
   for (const el of root.querySelectorAll('button, a, select, .switch')) {
     const cs = styleOf(el);
     if (cs.display === 'none' || cs.visibility === 'hidden' || el.disabled) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) continue;
-    if (r.top < 0 || r.bottom > window.innerHeight) continue;
     if (r.left < 0 || r.right > vw) continue;
-    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const box = clipRectOf(el);
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    // 中心点落在裁剪框外 = 滚出去了，不是被盖住
+    if (cx < box.left || cx > box.right || cy < box.top || cy > box.bottom) {
+      scrolledOut++;
+      continue;
+    }
+    const hit = document.elementFromPoint(cx, cy);
     if (!hit) continue;
     if (hit === el || el.contains(hit) || hit.contains(el)) continue;
     const key = (typeof el.className === 'string' ? el.className : el.tagName) + '|' +
@@ -313,9 +392,26 @@ const MEASURE = (touchBreakpoint, minTarget, scope) => `(() => {
     });
   }
 
+  /*
+   * 4. 导航项是否被压得比声明值矮。
+   *
+   * 与遮挡判定分开：被压扁的导航项「点得到、也没被盖住」，
+   * 只是文字上下被截掉半行。它不会出现在上面任何一条判据里，
+   * 所以必须单独量 —— 1440×380 就是这么漏过去的，直到本轮加了矮视口档。
+   */
+  const navItems = [...document.querySelectorAll('.nav-item')];
+  const squashed = navItems
+    .map((el) => ({ h: Math.round(el.getBoundingClientRect().height), t: (el.textContent || '').trim() }))
+    .filter((item) => item.h < NAV_ITEM_MIN);
+
   return {
     vw,
+    vh: window.innerHeight,
+    coarse,
     docOverflow,
+    scrolledOut,
+    squashed,
+    squashedCount: squashed.length,
     overflowing: overflowing.slice(0, 12),
     overflowingCount: overflowing.length,
     clipped: clipped.slice(0, 12),
@@ -436,24 +532,43 @@ const drawerClose = [];
  * 比报出问题更危险 —— 它会让「没测」看起来像「没问题」。
  */
 try {
-  for (const width of WIDTHS) {
-    const { child, ws, send, sid, evaluate } = await launch(width);
+  for (const vp of VIEWPORTS) {
+    const { w: width, h: height } = vp;
+    const { child, ws, send, sid, evaluate } = await launch(vp);
     try {
       await send(
         'Emulation.setDeviceMetricsOverride',
-        { width, height: 900, deviceScaleFactor: 1, mobile: width <= 768 },
+        { width, height, deviceScaleFactor: 1, mobile: vp.touch },
         sid,
       );
+      /*
+       * 触控模拟必须显式开。
+       *
+       * `setDeviceMetricsOverride` 的 `mobile:true` 只改视口与 UA 语义，
+       * **不会**让 `(pointer: coarse)` 变 true（本轮实测：仍是 fine）。
+       * 不开这一句，媒体查询里那整段 44px 命中区样式一条都不生效，
+       * 审计量到的是「桌面尺寸在手机视口下的样子」—— 一个不存在的组合。
+       */
+      if (vp.touch) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sid);
       await new Promise((r) => setTimeout(r, 1800));
 
       // 页面没渲染出来就直接失败，不许拿空白页当「无溢出」
       const navCount = await evaluate('document.querySelectorAll(".nav-item").length');
-      if (!navCount) throw new Error(`${width}px 下导航未渲染，无法审计`);
+      if (!navCount) throw new Error(`${width}×${height} 下导航未渲染，无法审计`);
+
+      // 触控期望与实际必须一致，否则这一档的判定基准就是假的
+      const coarse = await evaluate(`matchMedia('(pointer: coarse)').matches`);
+      if (coarse !== vp.touch) {
+        throw new Error(
+          `${width}×${height} 触控模拟未生效：期望 coarse=${vp.touch}，实际 ${coarse}。` +
+            '这一档量到的不是真实设备的尺寸，结论不能采信',
+        );
+      }
 
       /** 量一次并入库。scope 限定测量范围，避免把「被模态盖住的背景」算成缺陷 */
       const measure = async (moduleId, state, scope = null) => {
-        const data = await evaluate(MEASURE(TOUCH_BREAKPOINT, MIN_TARGET, scope));
-        if (!data) throw new Error(`${width}px / ${moduleId} / ${state} 测量结果为空`);
+        const data = await evaluate(MEASURE(TOUCH_BREAKPOINT, MIN_TARGET, NAV_ITEM_MIN, scope));
+        if (!data) throw new Error(`${width}×${height} / ${moduleId} / ${state} 测量结果为空`);
         results.push({ width, moduleId, state, ...data });
       };
 
@@ -531,7 +646,7 @@ try {
         const byScrim = await evaluate(closeDrawerByScrim);
         await ensureOpen();
         const byEscape = await evaluate(closeDrawerByEscape);
-        drawerClose.push({ width, byScrim, byEscape });
+        drawerClose.push({ width, height, byScrim, byEscape });
 
         // 复位：两条路径都失败时抽屉仍开着，收回去，避免污染后续测量
         if (await isOpen()) {
@@ -555,10 +670,16 @@ server.close();
 /* ─────────────── 判定 ─────────────── */
 
 /**
- * P0：内容被挤出视口、被裁掉、被挡住，或抽屉关不掉 —— 用户看不到、点不到、出不去。
- * P1：窄屏可点区域过小，手指点不中。
+ * P0：内容被挤出视口、被裁掉、被挡住、导航项被压扁，或抽屉关不掉 ——
+ *     用户看不到、点不到、读不出、或出不去。
+ * P1：手指操作下可点区域过小，手指点不中。
  */
-const isP0 = (r) => r.docOverflow > 1 || r.overflowingCount > 0 || r.clippedCount > 0 || r.coveredCount > 0;
+const isP0 = (r) =>
+  r.docOverflow > 1 ||
+  r.overflowingCount > 0 ||
+  r.clippedCount > 0 ||
+  r.coveredCount > 0 ||
+  r.squashedCount > 0;
 const p0 = results.filter(isP0);
 const p1 = results.filter((r) => r.smallTargetCount > 0);
 /** 抽屉关不掉的宽度：true/false/'skip'，只有 false 才算缺陷 */
@@ -569,18 +690,25 @@ if (JSON_OUT) {
     JSON.stringify({ results, drawerClose, p0: p0.length, p1: p1.length, drawerStuck: drawerStuck.length }, null, 2),
   );
 } else {
-  console.log('多端适配审计（宽度 × 分区）\n');
-  for (const width of WIDTHS) {
-    const rows = results.filter((r) => r.width === width);
+  console.log('多端适配审计（视口档 × 分区）\n');
+  for (const vp of VIEWPORTS) {
+    const rows = results.filter((r) => r.width === vp.w && r.vh === vp.h);
+    if (rows.length === 0) continue;
     const bad = rows.filter(isP0);
     const small = rows.filter((r) => r.smallTargetCount > 0);
+    const touchTag = vp.touch ? '触控' : '鼠标';
     console.log(
-      `${width}px —— ${rows.length} 个分区，溢出 ${bad.length}，触控不达标 ${small.length}`,
+      `${vp.w}×${vp.h} ${vp.label}（${touchTag}）—— ${rows.length} 次测量，溢出 ${bad.length}，触控不达标 ${small.length}`,
     );
     for (const r of bad) {
       console.log(
-        `  ✗ ${r.moduleId}（${r.state}）：文档横向溢出 ${r.docOverflow}px，越界 ${r.overflowingCount} 个，被裁 ${r.clippedCount} 个`,
+        `  ✗ ${r.moduleId}（${r.state}）：文档横向溢出 ${r.docOverflow}px，越界 ${r.overflowingCount} 个，被裁 ${r.clippedCount} 个，被遮挡 ${r.coveredCount} 个，导航压扁 ${r.squashedCount} 个`,
       );
+      if (r.squashedCount > 0) {
+        console.log(
+          `      导航项高 ${r.squashed[0].h}px（应 ≥ ${NAV_ITEM_MIN}px）：「${r.squashed[0].t}」等 ${r.squashedCount} 项`,
+        );
+      }
       for (const o of r.overflowing.slice(0, 4)) {
         console.log(`      ${o.tag}.${o.cls || '（无类名）'} 右边缘 ${o.right}px，宽 ${o.width}px`);
       }
@@ -589,10 +717,13 @@ if (JSON_OUT) {
           `      ${o.tag}.${o.cls || '（无类名）'} 被 .${o.by} 裁掉 ${o.hidden}px（右边缘 ${o.right}px）`,
         );
       }
+      for (const o of r.covered.slice(0, 4)) {
+        console.log(`      ${o.tag}.${o.cls || '（无类名）'}「${o.sample}」被 .${o.by} 盖住`);
+      }
     }
-    if (width <= TOUCH_BREAKPOINT) {
+    if (small.length) {
       /*
-       * 按宽度合并所有分区、所有状态的同类控件。
+       * 合并所有分区、所有状态的同类控件。
        * 同一个侧边栏按钮在每个分区里都会出现一次，按分区报只会看到十条一样的结论。
        */
       const merged = new Map();
@@ -628,7 +759,7 @@ if (JSON_OUT) {
       const scrim = d.byScrim === 'skip' ? '未打开' : d.byScrim ? '可关' : '关不掉';
       const esc = d.byEscape === 'skip' ? '未打开' : d.byEscape ? '可关' : '关不掉';
       const mark = d.byScrim === false || d.byEscape === false ? '✗' : '✓';
-      console.log(`  ${mark} ${d.width}px —— 点遮罩：${scrim}，按 Esc：${esc}`);
+      console.log(`  ${mark} ${d.width}×${d.height} —— 点遮罩：${scrim}，按 Esc：${esc}`);
     }
   }
 
