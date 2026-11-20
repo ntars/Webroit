@@ -215,6 +215,26 @@ export function indexOutcomes(
 }
 
 /**
+ * 「只看未成功」的判定。
+ *
+ * 两处批量视图（应用列表、品牌专区）都要回答同一个问题：这一行在当前筛选下
+ * 该不该露出来。判定写成函数而不是各视图内联，是因为内联的代价已经出现过 ——
+ * `AppsView` 有这道判定，`VendorView` 只做了行级染色、没有这个开关，
+ * 于是同一份标记在一边可筛、一边只能滚着找。
+ *
+ * @param marks 行级标记索引
+ * @param onlyMarked 用户是否开了「只看未成功」
+ * @returns 判定函数：目标标识 → 是否显示
+ */
+export function markPredicate(
+  marks: ReadonlyMap<string, RowMark>,
+  onlyMarked: boolean,
+): (target: string) => boolean {
+  if (!onlyMarked) return () => true;
+  return (target: string) => marks.has(target);
+}
+
+/**
  * 失败原文的清洗。
  *
  * 设备返回的多行错误（`Failure [INSTALL_FAILED...]\n  ...`）直接拼进

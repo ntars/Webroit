@@ -1568,6 +1568,110 @@ if (mutationsCode) {
   }
 }
 
+/* ─────────────── M. 同一份标记必须在两处都能筛，不许只在一处可筛 ─────────────── */
+/*
+ * 这一段守的是「复制粘贴漏一半」。
+ *
+ * 实况：T-021 给应用列表做了行级标记 + 「只看未成功」开关，
+ * 品牌专区只接到行级染色 —— 标记条上有「清除」、没有筛选。
+ * 于是同一个标记在一边可筛、一边只能滚着找：清单 37 项分四组，
+ * 失败 5 个也要把四个组从头滚到尾。
+ *
+ * 静态这边断四条，每一条都对应一个会悄悄退化的环节：
+ *   1. 判定收在一处（`markPredicate()` 导出），两视图都不自己写 `marks.has()`
+ *   2. 标记条是共用组件，两视图都不再内联 `apps__marks-bar`
+ *   3. 两个视图都真的把 `onToggle` 传下去 —— 组件支持不代表它被用上
+ *   4. 筛完为空时有独立空态，而不是复用「清单里没有这些组件」
+ *
+ * 第 3 条为什么要单列：`MarksBar` 的 `onToggle` 是可选的，
+ * 不传就不渲染开关（品牌专区当时正是这个形状）。组件写成可选是为了
+ * 让「只想给清除」的场合能复用，但两处批量视图都必须传 —— 否则
+ * 一个可选参数就把「两处一致」这条承诺悄悄让掉了。
+ */
+{
+  const marksBarCode = codeOf('src/ui/components/MarksBar.tsx');
+  const appsViewCode = codeOf('src/ui/views/AppsView.tsx');
+  const vendorViewCode = codeOf('src/ui/views/VendorView.tsx');
+  const batchReportSrc = codeOf('src/ui/state/batch-report.ts') ?? '';
+
+  const hasPredicate = /export function markPredicate\s*\(/.test(batchReportSrc);
+  const inlinePredicates = [appsViewCode, vendorViewCode]
+    .map((text, index) => ({ text: text ?? '', rel: index === 0 ? 'AppsView' : 'VendorView' }))
+    .filter((item) => /marks\s*\.\s*has\s*\(/.test(item.text))
+    .map((item) => item.rel);
+  const inlineBars = [
+    { code: appsViewCode, rel: 'AppsView.tsx' },
+    { code: vendorViewCode, rel: 'VendorView.tsx' },
+  ]
+    .filter((item) => /class="apps__marks-bar"/.test(item.code ?? ''))
+    .map((item) => item.rel);
+  const consumers = [
+    { code: appsViewCode, rel: 'AppsView.tsx' },
+    { code: vendorViewCode, rel: 'VendorView.tsx' },
+  ];
+  const missingToggle = consumers
+    .filter((item) => {
+      const text = item.code ?? '';
+      // 必须真的消费共用组件，且把 onToggle 传下去
+      return !/<MarksBar[\s\S]{0,400}?onToggle=/.test(text);
+    })
+    .map((item) => item.rel);
+  const vendorEmptyState = /visible\.length === 0/.test(vendorViewCode ?? '');
+
+  if (!hasPredicate) {
+    fail(
+      '标记筛选判定单一真源',
+      'batch-report.ts 导出 markPredicate',
+      '缺失',
+      '判定散在各视图时，谁少写一次就是「一边可筛、一边只能滚着找」',
+    );
+  } else if (inlinePredicates.length > 0) {
+    fail(
+      '标记筛选判定单一真源',
+      `${inlinePredicates.join('、')} 仍自己写 marks.has()`,
+      '绕过 markPredicate',
+      '两处各写一遍的判定会漂移，且静态扫描看不出哪一处漏了筛选开关',
+    );
+  } else {
+    pass('标记筛选判定单一真源', 'markPredicate 统一判定，两视图都不自己写 marks.has()');
+  }
+
+  if (!marksBarCode) {
+    fail('标记条是共用组件', 'components/MarksBar.tsx', '缺失', '两处各写一遍必然漏一半');
+  } else if (inlineBars.length > 0) {
+    fail(
+      '标记条是共用组件',
+      `${inlineBars.join('、')} 仍内联 apps__marks-bar`,
+      '两份实现',
+      '内联的那一份不会跟着组件一起长出筛选开关 —— 品牌专区当时正是这样漏的',
+    );
+  } else {
+    pass('标记条是共用组件', 'MarksBar 单点实现，两视图均无内联标记条');
+  }
+
+  if (missingToggle.length > 0) {
+    fail(
+      '两处都接上筛选开关',
+      `${missingToggle.join('、')} 未传 onToggle`,
+      '组件支持但没被用上',
+      'onToggle 是可选的，不传就不渲染开关 —— 组件存在不等于用户点得到',
+    );
+  } else {
+    pass('两处都接上筛选开关', '应用列表与品牌专区都传了 onToggle，「只看未成功」两边都有');
+  }
+
+  if (!vendorEmptyState) {
+    fail(
+      '品牌专区筛空有出口',
+      'VendorView 缺 visible.length === 0 分支',
+      '沿用「清单里没有这些组件」',
+      '筛空的原因与「设备上没有」不是一回事，文案说错会把人往设备问题上引',
+    );
+  } else {
+    pass('品牌专区筛空有出口', '筛空走独立空态，说明标记所指的组件已不在扫描结果里');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

@@ -14,6 +14,7 @@ import {
   countFailed,
   countOk,
   indexOutcomes,
+  markPredicate,
   pickFailures,
   pickSkipped,
   type BatchOutcome,
@@ -234,5 +235,50 @@ describe('indexOutcomes', () => {
     const base = indexOutcomes([{ target: 'com.a', ok: false, message: 'DENIED' }]);
     expect(indexOutcomes([], base).size).toBe(1);
     expect(indexOutcomes([]).size).toBe(0);
+  });
+});
+
+/*
+ * 「只看未成功」的判定。
+ *
+ * 这一组守的是「两处批量视图共用同一份判断」：
+ * 判定写在各视图里时，应用列表有这道开关、品牌专区没有 —— 同一份标记
+ * 在一边可筛、一边只能滚着找。函数收成一处后，两边行为由同一组用例保证。
+ */
+describe('markPredicate', () => {
+  const marks = indexOutcomes([
+    { target: 'com.bad', ok: false, message: 'DENIED' },
+    { target: 'com.skip', ok: false, skipped: true, message: '' },
+  ]);
+
+  it('关闭筛选时全部放行', () => {
+    const keep = markPredicate(marks, false);
+    expect(keep('com.bad')).toBe(true);
+    expect(keep('com.fine')).toBe(true);
+  });
+
+  it('打开筛选时只放行有标记的行', () => {
+    const keep = markPredicate(marks, true);
+    expect(keep('com.bad')).toBe(true);
+    expect(keep('com.skip')).toBe(true);
+    expect(keep('com.fine')).toBe(false);
+  });
+
+  it('标记为空时开了筛选也不放行任何行', () => {
+    // 上层用 `marks.size > 0 && onlyMarked` 兜住这种状态，这里只锁函数语义：
+    // 真走到了也不会因为「标记为空」就把全部行当作未成功放出来
+    const keep = markPredicate(new Map(), true);
+    expect(keep('com.bad')).toBe(false);
+  });
+
+  it('判定跟着标记变化，不是一次性快照', () => {
+    const keep = markPredicate(marks, true);
+    expect(keep('com.new')).toBe(false);
+    // 新一轮结果里多了一条失败：同一份判定要能反映它
+    const next = markPredicate(
+      indexOutcomes([{ target: 'com.new', ok: false, message: 'TIMEOUT' }], marks),
+      true,
+    );
+    expect(next('com.new')).toBe(true);
   });
 });

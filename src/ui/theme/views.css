@@ -531,9 +531,15 @@
   color: var(--text-tertiary);
 }
 
-/* 只看未成功的工具条：与批量操作条同高，不跳布局 */
+/*
+ * 未成功标记条：应用列表与品牌专区共用同一个组件（`components/MarksBar.tsx`）。
+ *
+ * 允许换行：375px 下「只看未成功（12）」+ 说明 + 「清除标记」三段并排放不下，
+ * 挤在一行会把说明压成两个字宽。换行只增加一行高度，不会把任何一块挤出视口。
+ */
 .apps__marks-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -551,6 +557,23 @@
   color: var(--text-secondary);
   flex: 1;
   min-width: 0;
+}
+
+/*
+ * 窄屏下让说明独占一行。
+ *
+ * 375px 实测：三段并排放时说明只剩 122px，20 个字的句子折成三行，
+ * 而旁边两个按钮各占 44px 高 —— 一条 60px 高的辅助信息条把列表往下推。
+ * 说明本来就不该跟按钮抢横向空间，把它挪到按钮下方占满一行后，
+ * 一句话一行读完，条高反而没变多少。
+ *
+ * 只在这个宽度生效：宽屏下横向空间充足，独占一行会显得空旷。
+ */
+@media (max-width: 768px) {
+  .apps__marks-bar .apps__marks-tip {
+    order: 3;
+    flex: 1 1 100%;
+  }
 }
 
 /* ─────────────── 电池 ─────────────── */

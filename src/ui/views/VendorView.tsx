@@ -23,7 +23,8 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
-import { indexOutcomes, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import { indexOutcomes, markPredicate, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import { MarksBar } from '@/ui/components/MarksBar';
 import { disableVendor, enableVendor } from '@/ui/state/mutations';
 
 interface Props {
@@ -46,6 +47,14 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
   const [expanded, setExpanded] = useState<string | null>(null);
   /** 上一次操作里没成功的组件，与 `AppsView` 同一套行级标记 */
   const [marks, setMarks] = useState<Map<string, RowMark>>(() => new Map());
+  /*
+   * 「只看未成功」与 `AppsView` 同构。
+   *
+   * 这条开关是 T-021 给应用列表做的，品牌专区当时只接了行级染色 ——
+   * 于是同一份标记在一边可筛、一边只能滚着找：清单 37 项分四组，
+   * 失败 5 个也要把四个组从头滚到尾。
+   */
+  const [onlyFailed, setOnlyFailed] = useState(false);
 
   const meta = current ? vendorMeta(current.vendor) : null;
 
@@ -76,16 +85,31 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
     void scan();
   }, []);
 
+  /*
+   * 按标记筛一遍再分组。
+   *
+   * 顺序不能反：先分组再过滤会留下一堆空组 —— 屏幕上只剩四个标题和「0 项」，
+   * 用户以为清单坏了。空组直接不渲染，这跟「筛完什么都没剩」是两件事。
+   *
+   * `filtering` 带上 `marks.size > 0`：清掉标记之后开关自己消失，
+   * 若判据只看 `onlyFailed`，列表会空着且没有任何控件能切回来 —— 死胡同。
+   */
+  const filtering = onlyFailed && marks.size > 0;
+  const visible = useMemo(() => {
+    const keep = markPredicate(marks, filtering);
+    return items.filter((item) => keep(item.package));
+  }, [items, marks, filtering]);
+
   // 按分组归类，UI 上分栏展示
   const groups = useMemo(() => {
     const map = new Map<string, BloatState[]>();
-    for (const item of items) {
+    for (const item of visible) {
       const list = map.get(item.group) ?? [];
       list.push(item);
       map.set(item.group, list);
     }
     return [...map.entries()];
-  }, [items]);
+  }, [visible]);
 
   const installed = items.filter((item) => item.installed);
   const disabledCount = items.filter((item) => item.disabled).length;
@@ -100,8 +124,14 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
   };
 
   const selectRecommended = () => {
-    // 只选「已安装、未停用、且标记为推荐」的项
-    const targets = items
+    /*
+     * 只在「看得见的那些」里选。
+     *
+     * 筛选开着时若仍按全量选，会把看不见的行也勾上 —— 随后「已选 N 个」
+     * 与屏幕上能数出来的勾选框对不上数，用户没法核对即将停用的是哪些。
+     * 不筛选时 `visible` 就是全量，行为与原来一致。
+     */
+    const targets = visible
       .filter((item) => item.installed && !item.disabled && item.recommended)
       .map((item) => item.package);
     setSelected(new Set(targets));
@@ -193,20 +223,16 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
         />
       )}
 
-      {marks.size > 0 && (
-        <div class="apps__marks-bar">
-          <span class="apps__marks-tip">
-            上次操作有 {marks.size} 个没成功，清单内已标出原因
-          </span>
-          <button
-            type="button"
-            class="btn btn--ghost btn--sm"
-            onClick={() => setMarks(new Map())}
-          >
-            清除标记
-          </button>
-        </div>
-      )}
+      <MarksBar
+        marked={marks.size}
+        onlyMarked={filtering}
+        total={items.length}
+        onToggle={() => setOnlyFailed((prev) => !prev)}
+        onClear={() => {
+          setMarks(new Map());
+          setOnlyFailed(false);
+        }}
+      />
 
       {selected.size > 0 && (
         <div class="vendor-bar">
@@ -252,6 +278,19 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
               </div>
             </>
           )}
+        </div>
+      ) : visible.length === 0 ? (
+        /*
+         * 只看未成功而结果为空：只可能是「标记所指的组件在重新扫描后已不在清单里」。
+         * 这与「设备上根本没有这些组件」是两件事 —— 前者东西可能还在，只是对不上号，
+         * 后者才是清单与环境不匹配。文案分开写，否则会把人往错的方向送。
+         * 出口也必须有：开关就在上方那条标记条里，这里再说一遍怎么退出来。
+         */
+        <div class="empty">
+          <div>当前筛选下没有标记的组件</div>
+          <div style={{ fontSize: '12px', marginTop: '4px' }}>
+            标记的 {marks.size} 个组件已不在本次扫描结果里，点上方「显示全部」查看完整清单。
+          </div>
         </div>
       ) : (
         <>
