@@ -28,6 +28,7 @@
     "verify:focus": "node scripts/probe-focus.mjs",
     "verify:audit": "node scripts/probe-audit.mjs",
     "verify:hydrate": "node scripts/probe-hydrate.mjs",
+    "verify:term": "node scripts/probe-term-cancel.mjs",
     "verify:entrypoints": "node scripts/verify-entrypoints.mjs"
   },
   "dependencies": {

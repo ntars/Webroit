@@ -1893,6 +1893,107 @@ if (mutationsCode) {
   }
 }
 
+/* ─────────────── P. 终端：自救通道自己的命令也要能停手 ─────────────── */
+
+/**
+ * 这一段守的是「最后一条路自己也别堵死」。
+ *
+ * 实况（T-029）：`TerminalView` 的 `exec()` 直接
+ * `await current.shell.text(command, …)`，全程裸 await。终端里用户最常敲的
+ * 恰恰是 `logcat`、`top`、`dumpsys gfxinfo` 这类**永不自己结束**的命令；
+ * 一旦挂住，`busy` 恒为真 —— 输入框、三个快捷命令、「执行」按钮全部
+ * `disabled`，屏幕上只剩「清空」能点，而清空不解决任何问题。
+ *
+ * 更刺眼的是那三个快捷命令正是 AMP 里写明的自救手段
+ * （「DPI 改坏、界面点不动时，这一条是最后的自救手段」）。
+ * 自救通道在自己最该起作用的时刻消失。
+ *
+ * 探针 `probe-term-cancel.mjs` 用真浏览器量了全部 12 项（含「点了停止真能停」
+ * 与「停完还能继续跑」）。静态这边补三道防线，因为探针只在 CI 跑：
+ *
+ * 环 1：`exec()` 里的命令必须经 `runScoped()` —— 依赖只有 `shell.abort()`
+ *      的话，「链路活着但命令不返回」这一类完全打不到。
+ * 环 2：必须存在一个 `busy` 期间可见的停止入口（不是只挂 Esc 监听，
+ *      鼠标用户也得有得点）。
+ * 环 3：`cd` 分支不得漏 —— 它是同一条命令通路的第二处裸 await。
+ */
+{
+  const termRel = 'src/ui/views/TerminalView.tsx';
+  const termCode = codeOf(termRel);
+
+  if (!termCode) {
+    fail('终端命令可中止', `存在 ${termRel}`, '缺失');
+  } else {
+    // 环 1：命令要走 runScoped
+    /*
+     * 数「调用点」而不是「文本出现次数」。
+     *
+     * 文件里 `runScoped` 会出现三次：函数定义、定义体内那句
+     * `active.shell.runScoped(...)`、以及各调用点。用 `/runScoped\s*\(/g`
+     * 数出来是 3，把 cd 分支改回裸 await 后仍有 2 —— 判据照样绿。
+     * 这条是反向探针打出来的：我确实把 cd 改回去了，脚本一声不响。
+     * 改成只数 `await runScoped(` 这个真正的调用形状。
+     */
+    const scopedCalls = (termCode.match(/await\s+runScoped\s*\(/g) ?? []).length;
+    /*
+     * 切 cd 分支用「起点 + 明确的终点标记」，不用正则估长度。
+     *
+     * 首版按 1200 字符切片，把后面的主命令一起圈进来了 —— 那处 `runScoped`
+     * 让切片永远命中，cd 就算裸 await 也绿。第二版改用正则找 `\n  }`，
+     * 但那个 if 的收尾缩进是四格，一条都没匹配到，于是反过来误报。
+     * 现在按 `return;` 这个 cd 分支唯一的出口定界。
+     */
+    const cdAt = termCode.indexOf('const cdMatch');
+    const cdEnd = cdAt >= 0 ? termCode.indexOf('\n      return;\n    }', cdAt) : -1;
+    const cdBranch = cdAt >= 0 && cdEnd > cdAt ? termCode.slice(cdAt, cdEnd) : '';
+    const cdScoped = /await\s+runScoped\s*\(/.test(cdBranch);
+    if (scopedCalls >= 2 && cdScoped) {
+      pass('终端命令可中止', `命令与 cd 分支均经 runScoped（${scopedCalls} 处）`);
+    } else if (!cdScoped) {
+      fail(
+        '终端命令可中止',
+        'cd 分支仍是裸 await',
+        'cd 也要经 runScoped',
+        'cd 卡住时症状完全相同：输入框锁死、三个自救快捷命令一起变灰',
+      );
+    } else {
+      fail(
+        '终端命令可中止',
+        `runScoped 只用了 ${scopedCalls} 处`,
+        '命令主路径与 cd 分支都包起来',
+        '只有 shell.abort() 时，「链路活着但命令不返回」这一类打不到',
+      );
+    }
+
+    // 环 2：busy 期间要有能点的停止入口
+    const hasStopButton = /\{\s*busy\s*&&\s*\(/.test(termCode) && /onClick=\{stop\}/.test(termCode);
+    if (hasStopButton) {
+      pass('终端有停止入口', 'busy 期间渲染出可点的停止键');
+    } else {
+      fail(
+        '终端有停止入口',
+        '没有 busy 期间可见的停止键',
+        '鼠标用户也要有得点',
+        '只挂 Esc 监听不够：输入框 disabled 时焦点不在输入组件上，键盘路径本身也不可靠',
+      );
+    }
+
+    // 环 3：中止要留痕 —— 静默恢复会让人以为命令成功了
+    const notesAfterAbort = /explainError\s*\(/.test(cdBranch) && /append\(\s*'error'/.test(cdBranch);
+    if (/append\(\s*'error'/.test(termCode) && /append\(\s*'info'/.test(termCode)) {
+      pass('终端中止可读', '中止后就地写「原文 + 原因 + 下一步」两行');
+    } else {
+      fail(
+        '终端中止可读',
+        '中止后没有可读说明',
+        '就地写两行',
+        '静默恢复会让用户以为那条命令跑完了 —— 而它可能一步都没执行',
+      );
+    }
+    void notesAfterAbort;
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);
