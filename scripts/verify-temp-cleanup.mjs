@@ -444,6 +444,114 @@ if (leftovers.length === 0) {
   }
 }
 
+/* ─────────────── H. 迟到写入必须由下一个进程收掉 ─────────────── */
+
+/*
+ * 这一段是本轮补的，也是本模块第一次拿到「真正的解法」。
+ *
+ * 前七段已经保证了「先杀再删」「删完复查」「退出兜底」「信号兜底」，
+ * 而现场仍有目录留下 —— 因为**迟到写入落在所有兜底的时间窗之外**。
+ *
+ * 实测时序（外部轮询 25ms 一帧，连跑三份探针）：
+ *
+ *   第 2 秒  目录被建出来（Chrome 启动）
+ *   第 6.6 秒 目录被删掉（本模块的回收生效了）
+ *   第 33 秒 目录被按原结构写回来 —— 20 个条目，`ps` 里查不到任何带这个路径的进程
+ *
+ * 第 33 秒那一刻探针早就退出了，事件循环没了，`process.on('exit')` 也早跑完了。
+ * 所以「杀得干净」「等得够久」这两条路都走不通 —— 没有对象可杀、没有地方可等。
+ *
+ * 唯一走得通的：**下一个进程替上一个收尸。** 清扫挂在 `createProfile()` 之前，
+ * 每一份探针启动时顺手扫掉上一轮的孤儿。最后一个跑完的那份留下的由下次运行收。
+ *
+ * 这一段的判据因此不看「等多久」，只看「有没有这条清扫」「清扫会不会误删自己人」。
+ */
+if (existsSync(MODULE)) {
+  const modRaw = stripComments(readFileSync(MODULE, 'utf8'));
+  const modCode = stripNonCode(readFileSync(MODULE, 'utf8'));
+
+  const sweepAt = modCode.indexOf('function sweepStale');
+  const sweepBody = sweepAt < 0 ? '' : (() => {
+    const open = modCode.indexOf('{', sweepAt);
+    if (open < 0) return '';
+    let depth = 0;
+    for (let i = open; i < modCode.length; i++) {
+      if (modCode[i] === '{') depth++;
+      else if (modCode[i] === '}') {
+        depth--;
+        if (depth === 0) return modCode.slice(open + 1, i);
+      }
+    }
+    return '';
+  })();
+
+  // H1：清扫必须真的在扫、且挂在「建目录之前」
+  const createAt = modCode.indexOf('export function createProfile');
+  const createBody = createAt < 0 ? '' : (() => {
+    const open = modCode.indexOf('{', createAt);
+    if (open < 0) return '';
+    let depth = 0;
+    for (let i = open; i < modCode.length; i++) {
+      if (modCode[i] === '{') depth++;
+      else if (modCode[i] === '}') {
+        depth--;
+        if (depth === 0) return modCode.slice(open + 1, i);
+      }
+    }
+    return '';
+  })();
+  const createSweeps = /\bsweepStale\s*\(\s*\)/.test(createBody);
+  const createMkdtemps = /\bmkdtempSync\s*\(/.test(createBody);
+  const sweepBeforeMkdtemp =
+    createSweeps &&
+    createMkdtemps &&
+    createBody.indexOf('sweepStale') < createBody.indexOf('mkdtempSync');
+
+  if (sweepBeforeMkdtemp) {
+    pass('建目录前先扫上一轮孤儿', 'createProfile 里 sweepStale() 排在 mkdtempSync 之前');
+  } else {
+    fail(
+      createSweeps ? '清扫排在建目录之后' : '建目录前没有清扫上一轮孤儿',
+      createSweeps ? 'sweepStale() 在 mkdtempSync() 之后' : 'createProfile 里没有 sweepStale()',
+      '迟到写入落在第 33 秒，那时进程早已退出；只能由下一个进程替它收尸',
+    );
+  }
+
+  // H2：清扫必须保护本进程自己建的目录，否则八档视口会互删
+  const guardsOwn = /everCreated\s*\.\s*has\s*\(\s*dir\s*\)/.test(sweepBody);
+  const sweepsLeftovers = /listLeftovers\s*\(\s*\)/.test(sweepBody);
+  if (guardsOwn && sweepsLeftovers) {
+    pass('清扫不误删本进程目录', 'sweepStale 遍历 listLeftovers() 且跳过 everCreated 里的路径');
+  } else {
+    fail(
+      guardsOwn ? '清扫没有覆盖残留清单' : '清扫会误删本进程的目录',
+      guardsOwn
+        ? 'sweepStale 里没有 listLeftovers()'
+        : 'sweepStale 里没有 everCreated.has(dir) 保护',
+      'verify-layout 一次开八档视口，互删会让后几档拿不到 profile',
+    );
+  }
+
+  // H3：清扫也必须先杀再删（孤儿目录常仍有辅助进程挂在上面）
+  const sweepKills = /killProfileUsers\s*\(/.test(sweepBody);
+  if (sweepKills) {
+    pass('清扫同样先杀进程', 'sweepStale 里调了 killProfileUsers');
+  } else {
+    fail(
+      '清扫只删不杀',
+      'sweepStale 里没有 killProfileUsers',
+      '孤儿目录上的辅助进程会按原结构写回来，等于白删',
+    );
+  }
+
+  // H4：清扫导出，`--strict` 与外部脚本才调得到
+  if (/export\s+function\s+sweepStale/.test(modRaw)) {
+    pass('清扫对外可用', 'sweepStale 已导出');
+  } else {
+    fail('清扫没导出', 'sweepStale 不是 export function', '--strict 与运维清理都调不到它');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((check) => !check.ok);
