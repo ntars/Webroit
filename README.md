@@ -35,7 +35,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 102 个源文件、21,756 行（含 CSS 与测试） |
+| 代码规模 | 103 个源文件、22,535 行（含 CSS 与测试） |
 | 产物规模 | 501 KB / 12 个文件，首屏 gzip 约 67 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -670,7 +670,7 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 16 个文件、282 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 27 个用例在 `/ui/state/batch-report`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 17 个文件、293 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
@@ -1182,9 +1182,11 @@ grep -rhoE "https?://[a-zA-Z0-9._/-]+" dist/ | sort -u          # 仅剩 5 条�
 
 **问完之后必须说得清结果**。批量操作逐条执行，`app.service.ts` 的 `batch()` 对每条单独 try/catch，失败原因写进 `BatchResult.message`。只报「成功 N 个、失败 M 个」等于把最有用的部分扔了：用户不知道是哪几个没成、为什么。所以播报交给 `src/ui/state/batch-report.ts` 的 `buildBatchReport()`，输入是完整结果数组 —— 摘要进提示条并点名前几个失败目标，明细逐条以 `[失败] 包名：原文` 进下方「命令输出」面板；超过 20 条折叠成一行并指路「操作记录」（审计日志带全部命令与错误）。`verify:copy` 会反向检查每个 `reportBatch()` 调用点没有拿 `.length` 当依据，并禁止「见下方」后面不跟真实区域名。
 
-播报之外还得让它在列表里看得见。批量结束之后用户要做的事不是读 toast，而是回到那 300 行里找到没成功的几行 —— 提示条 5 秒后消失，只留终端里一串包名。所以 `indexOutcomes()` 把结果数组折成行级标记（失败 / 未执行），行左侧染一道边、状态列多一个标签（`title` 带设备原文），表格上方给一个「只看未成功（N）」的开关。失败染淡红底 + 红边，未执行只留灰边：前者要查原因，后者要插回数据线，两种下一步不该长得一样。成功执行的那一行会撤掉旧标记，重新读取时只清掉已经不存在的行 —— 否则批量卸载后的 `load()` 会把刚设好的标记一起抹掉。
+播报之外还得让它在列表里看得见。批量结束之后用户要做的事不是读 toast，而是回到那 300 行里找到没成功的几行 —— 提示条 5 秒后消失，只留终端里一串包名。所以 `indexOutcomes()` 把结果数组折成行级标记（失败 / 未执行 / 结果未知），行左侧染一道边、状态列多一个标签（`title` 带设备原文），表格上方给一个「只看未成功（N）」的开关。三种标记用三种颜色，因为三种下一步不一样：失败染淡红底 + 红边（设备拒绝了，要查原因），未执行只留灰边（命令没发出去，插回数据线重跑即可），结果未知用黄（命令已经发了，先去设备上看一眼再决定）。文案、样式类与悬停说明收在 `batch-report.ts` 的 `ROW_STATUS_LABEL` / `ROW_STATUS_TAG` / `ROW_STATUS_HINT` 三张表里，不再各视图各写一份 —— `unknown` 加进来时正好漏改了两处视图，是 typecheck 抓出来的。成功执行的那一行会撤掉旧标记，重新读取时只清掉已经不存在的行 —— 否则批量卸载后的 `load()` 会把刚设好的标记一起抹掉。
 
 **拔线要让正在做的活立刻停手**。批量操作是「一轮 for 循环里逐条 await」，每条命令自己会响应取消信号，但**循环本身不会**：前一条失败被 catch 之后，它会毫不犹豫地开始下一条。实测拔线时后面的命令一条条发往已经死掉的 USB 链路，每条都要等到超时才返回，用户看到「拔线后界面还在转两分钟」。所以 `resetConnection()` 里先 `abort()` 再清 `services`（顺序不能反 —— 一旦置空，那个 `ShellContext` 就再没人能触发），`batch()` 每条之前查 `aborted`，正在执行的那条用 `raceAbort()` 包住 —— 数据线都拔了，谁来兑现底层 `spawn()` 的 Promise？靠信号抢回控制权是唯一办法。剩余项标记为 `skipped` 而不是失败：失败意味着命令到了设备、设备拒绝了，用户该去查权限或存储；未执行意味着命令压根没发出去，用户该去查数据线。混成一类就会把人往错误的方向指。
+
+**正在跑的那一条是第三种结局，不能并进「未执行」。** 它和剩余项看起来都是「没成功」，实际差得很远：剩余项的命令一条都没发出去（`skipped`），而这**一条已经交给了驱动**，只是没等到回应就跟着连接一起断了。早先的写法把它也算 `skipped`，播报于是写「剩余 8 个没有执行」，而真正没发出命令的是 7 个 —— 多算的那一个会让用户少去核实一个包。这个差别在有代价的动作上是钱的问题：`uninstall` 幂等，重跑无妨；`clearData` 不幂等，重跑会清掉中断之后新产生的数据。所以它单独标 `unknown`，摘要里另起一句「另有 N 个命令已发出但没等到回应，结果未知，请先到设备上确认，再决定要不要重试」，终端里也自成一行 `[结果未知]`。三层判据分别盯它：单测 5 条（`batch-report.test.ts` 的「正在执行时被掐断的那条」一组）、`app.service.test.ts` 一条核对第 3 条只标 `unknown` 不标 `skipped`、`verify:cancel` 两条核对摘要里是 7 而不是 8 且 `[结果未知]` 行点名。反向探针把那行改回 `skipped`，三处同时打红并指出具体数字。
 
 这一层收口在 `ShellContext.shell()` 一处：它把驱动调用本身和取消信号 race 起来，而不是裸 `await`。原因是 services 层有 76 处命令调用，绝大多数是单条（冻结一个应用、改一次分辨率、传一个文件），它们的取消语义全靠这一个出口 —— 只在两条批量路径外包一层，剩下的单条调用依旧会卡在一条永不兑现的 Promise 上，直到 USB 超时。
 
@@ -1442,7 +1444,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 98 个 `.ts` / `.tsx` 文件、0 处 `any`（含 16 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 99 个 `.ts` / `.tsx` 文件、0 处 `any`（含 17 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 

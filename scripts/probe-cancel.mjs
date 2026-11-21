@@ -233,7 +233,12 @@ const cancelled = await evaluate(`
       elapsed,
       atAbort,
       totalSent: sent.length,
-      results: outcome.map(r => ({ name: r.name, success: r.success, skipped: Boolean(r.skipped) })),
+      results: outcome.map(r => ({
+        name: r.name,
+        success: r.success,
+        skipped: Boolean(r.skipped),
+        unknown: Boolean(r.unknown),
+      })),
     };
   })()
 `);
@@ -289,7 +294,10 @@ const report = await evaluate(`
       target: r.name,
       ok: r.success,
       skipped: r.skipped,
-      message: r.skipped ? '连接已中断，这一条没有执行' : 'Failure',
+      unknown: r.unknown,
+      message: r.skipped ? '连接已中断，这一条没有执行'
+        : r.unknown ? '命令已发出但没有等到回应，这一条的结果未知'
+        : 'Failure',
     }));
     return buildBatchReport(outcomes, '卸载');
   })()
@@ -315,6 +323,26 @@ check(
   '终端有一行 [未执行] 点名剩余项',
   report.lines.some((line) => line.startsWith('[未执行]') && line.includes('com.probe.3')),
   report.lines[0]?.slice(0, 50) ?? '',
+);
+/*
+ * 「正在跑的那条」不能被算进「没有执行」。
+ *
+ * 它的命令已经发出去了（探针等到第 3 条发出才 abort），说成「没执行」
+ * 会让用户放心重试 —— 而 `clearData` 不幂等，重跑会清掉中断之后新产生的
+ * 数据。这条判据守的是数字：7 个没执行，第 3 条单独说成结果未知。
+ */
+check(
+  '正在跑的那条不算进「没有执行」',
+  report.summary.includes('剩余 7 个没有执行') && !report.summary.includes('剩余 8 个'),
+  report.summary.slice(0, 70),
+);
+check(
+  '结果未知的那条单独点名，并提示先去设备确认',
+  /另有 1 个命令已发出但没等到回应，结果未知/.test(report.summary) &&
+    report.lines.some(
+      (line) => line.startsWith('[结果未知]') && line.includes('com.probe.2'),
+    ),
+  report.lines.find((line) => line.startsWith('[结果未知]'))?.slice(0, 50) ?? '无 [结果未知] 行',
 );
 
 /* ── 3. 未取消时行为不变：全成功仍报 success ── */

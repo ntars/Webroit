@@ -1079,14 +1079,24 @@ if (!shellExposesAborted) {
 // 环 3：正在执行的那一条也要能被 race 打断
 const shellExposesSignal = /get signal\s*\(\s*\)\s*:\s*AbortSignal/.test(shellCode);
 const racesBatch = /raceAbort\s*\(\s*runOne\s*\(/.test(appServiceCode);
-const racesVendor = (vendorServiceCode.match(/raceAbort\s*\(/g) ?? []).length >= 2;
+/*
+ * 品牌侧按「批量循环里有没有 race」判，不数 `raceAbort(` 出现次数。
+ *
+ * 原先数「≥ 2 处」，因为 `disable` / `enable` 各写一遍循环。
+ * T-033 把两条循环合并成 `#applyBatch` 之后只剩一处 —— 而那条判据
+ * 会把「合并」误报成「少了一处保护」。数量不是保护，形状才是，
+ * 所以改成：循环体内确实有 `raceAbort(...)` 且它包的是 mutation 调用。
+ */
+const racesVendor =
+  /for\s*\([\s\S]{0,400}?raceAbort\(\s*this\.#shell\.mutation\(/.test(vendorServiceCode);
+
 
 if (!shellExposesSignal) {
   fail('在途单条可被打断', 'ShellContext 暴露 signal', '缺失', '没有取消信号，卡住的那条只能等超时');
 } else if (!racesBatch || !racesVendor) {
   fail(
     '在途单条可被打断',
-    `app.service race ${racesBatch} / vendor.service 两处 race ${racesVendor}`,
+    `app.service race ${racesBatch} / vendor.service 批量循环 race ${racesVendor}`,
     '正在执行的调用也要 race 信号',
     '循环里的开关只在两条之间生效，卡在第 3 条时会永远等下去',
   );
@@ -2062,6 +2072,129 @@ if (!cardForAudit || !registryForAudit) {
     );
   } else {
     pass('留底阈值不得高于可逆档', `AUDITED_RISK = ${value}（只读不记，可逆及以上都记）`);
+  }
+}
+
+/* ─────────────── R. 批量操作必须报得出进度、也停得下来 ─────────────── */
+/*
+ * 这一段守的是一条**只做了一半的接线**。
+ *
+ * `app.service.ts` 的 `batch()` 从 T-015 起就声明了第三个可选参数
+ * `onProgress`，注释写着「UI 可以显示进度条」—— 而四个真实调用点
+ * （`mutations.ts` 三处、`tools/defs/apps.ts` 一处）**一个都没传**。
+ * 声明存在不等于有人消费，和 T-012 的「progress 信号零消费」同一形状。
+ *
+ * 同一时刻第二条缺口：`AppsView` / `VendorView` 的批量期间只有 `busy` 布尔，
+ * 全文件零处 `AbortController`。对比之下工具卡片有「中止」、终端有「停止」
+ * （T-019 / T-029 两轮补的），只有批量这条「一次动作持续几分钟」的路径没有。
+ * 勾错 200 个卸载之后，用户唯一能做的是刷新页面 —— 代价是丢掉终端输出、
+ * 连接会话与选中状态，而那三样恰恰是他想保住的。
+ *
+ * 断三条：
+ *   1. 服务层留出了进度口子（应用侧 + 品牌侧都要有 `onProgress` 形参）
+ *   2. 调用点真的把进度与信号传下去了（`batch(names, action, progress, signal)` 形状）
+ *   3. 两个视图都提供了可点的「停止」，且批量真的登记了操作级作用域
+ */
+const rAppService = codeOf('src/services/app.service.ts');
+const rVendorService = codeOf('src/services/vendor.service.ts');
+const rMutations = codeOf('src/ui/state/mutations.ts');
+const rActions = codeOf('src/ui/state/actions.ts');
+const rAppsView = codeOf('src/ui/views/AppsView.tsx');
+const rVendorView = codeOf('src/ui/views/VendorView.tsx');
+
+if (
+  !rAppService ||
+  !rVendorService ||
+  !rMutations ||
+  !rActions ||
+  !rAppsView ||
+  !rVendorView
+) {
+  fail(
+    '批量进度与停手接线',
+    '六份源码缺一份',
+    '全都要',
+    '缺文件时断言必然假通过，宁可报红也不静默跳过',
+  );
+} else {
+  /*
+   * 环 1：服务层两条批量路径都要留出进度口子。
+   *
+   * 只查应用侧不够 —— 品牌专区的「停用选中」是第二条批量路径，
+   * 它的 `disable` / `enable` 曾经连参数都没有，两处口径必然分叉。
+   */
+  const appBatchSig = /async batch\s*\([\s\S]{0,400}?onProgress\?:/.test(stripComments(rAppService));
+  const vendorBatchSig = /onProgress\?:\s*VendorBatchProgress/.test(
+    stripComments(rVendorService),
+  );
+
+  if (!appBatchSig || !vendorBatchSig) {
+    fail(
+      '批量路径留出进度口子',
+      `应用侧 ${appBatchSig} / 品牌侧 ${vendorBatchSig}`,
+      '两条批量路径都要有 onProgress 形参',
+      '只给应用侧留口子，品牌专区的批量就永远只有一句「处理中…」',
+    );
+  } else {
+    pass('批量路径留出进度口子', 'app.service.batch 与 vendor.service 批量均有 onProgress');
+  }
+
+  /*
+   * 环 2：调用点必须真的传进度与信号。
+   *
+   * 判据按**调用形状**认（`batch(names, 'x', progress, control.signal)`），
+   * 不数 `onProgress` 出现次数 —— 后者在声明处与注释里都会命中，
+   * 即使四个调用点全都没传也照样绿。这是 T-029 记过的坑：
+   * 「函数存在」≠「函数正确」，静态扫描要看调用处。
+   */
+  const soundCalls = [
+    ...stripComments(rMutations).matchAll(
+      /services\.apps\.batch\(\s*names\s*,\s*'[a-z]+'\s*,\s*progress\s*,\s*control\.signal\s*\)/g,
+    ),
+  ];
+  const vendorCalls = [
+    ...stripComments(rMutations).matchAll(
+      /services\.vendorService\.(?:disable|enable)\(\s*packages\s*,\s*progress\s*,\s*control\.signal\s*\)/g,
+    ),
+  ];
+  // 反向：不许再出现「只传两个实参」的旧写法
+  const legacyCalls = [
+    ...stripComments(rMutations).matchAll(
+      /services\.(?:apps\.batch|vendorService\.(?:disable|enable))\(\s*(?:names|packages)\s*,\s*'?[a-z]*'?\s*\)/g,
+    ),
+  ];
+
+  if (soundCalls.length < 3 || vendorCalls.length < 2 || legacyCalls.length > 0) {
+    fail(
+      '批量调用点交齐进度与信号',
+      `应用侧 ${soundCalls.length}/3 / 品牌侧 ${vendorCalls.length}/2 / 旧写法残留 ${legacyCalls.length}`,
+      '五个调用点都要传 progress 与 control.signal，且不得留旧的两参写法',
+      '少传一次，那条入口就退回「无进度、停不下」',
+    );
+  } else {
+    pass('批量调用点交齐进度与信号', '3 处应用批量 + 2 处品牌批量均传 progress 与 signal');
+  }
+
+  /*
+   * 环 3：视图真的给了停止键，且批量登记了操作级作用域。
+   *
+   * 两条缺一不可：只有按钮没有 `runScoped` 就是 T-019 修过的
+   * 「按钮是死的」——界面停了、底层命令照跑；只有 `runScoped` 没有按钮，
+   * 那个能力没人能触达。
+   */
+  const appsStop = /batchAbort\.current\?\.abort\(/.test(stripComments(rAppsView));
+  const vendorStop = /batchAbort\.current\?\.abort\(/.test(stripComments(rVendorView));
+  const scopedInMutation = /runScoped\s*\(\s*options\.signal/.test(stripComments(rActions));
+
+  if (!appsStop || !vendorStop || !scopedInMutation) {
+    fail(
+      '批量停手入口与作用域',
+      `应用视图停止键 ${appsStop} / 品牌视图停止键 ${vendorStop} / runMutation 登记作用域 ${scopedInMutation}`,
+      '两个视图都有停止键，且 runMutation 用 runScoped 登记信号',
+      '缺任一项都会回到「界面停了、设备还在被改」或「用户只能刷新页面」',
+    );
+  } else {
+    pass('批量停手入口与作用域', '两视图有停止键 + runMutation 走 runScoped');
   }
 }
 

@@ -24,6 +24,21 @@ import { quote, raceAbort } from '@/core/utils';
 /** 批量中途停下时，剩余项的原因文案（与 app.service 同口径） */
 const VENDOR_STOPPED = '连接已中断，这一条没有执行';
 
+/** 用户自己按下停止时，剩余项的原因文案（与 app.service 同口径） */
+const VENDOR_CANCELLED = '已按你的要求停止，这一条没有执行';
+
+/** 正在执行的那一条被掐断：命令已发出，结果未知（与 app.service 同口径） */
+const VENDOR_UNKNOWN = '命令已发出但没有等到回应，这一条的结果未知';
+
+/**
+ * 品牌组件批量的进度回调。
+ *
+ * 与 `app.service` 的 `BatchProgress` 同签名，但这里单独声明一次：
+ * 两个服务互不引用，共用一个类型会把它们绑在一起，而它们的批次语义
+ * 本来就可以各自演进（品牌侧将来可能要按分组上报）。
+ */
+export type VendorBatchProgress = (done: number, total: number, current: string) => void;
+
 /**
  * 品牌组件的单条批量结果。
  *
@@ -37,6 +52,8 @@ export interface VendorBatchResult {
   message: string;
   /** 连接中途断了，这一条没有执行 */
   skipped?: boolean;
+  /** 命令已发出但没等到回应就停下 —— 结果未知，与「没执行」不是一回事 */
+  unknown?: boolean;
 }
 
 /** 一个可停用的组件 */
@@ -419,33 +436,92 @@ export class VendorService {
    *
    * 逐条执行并收集失败原因 —— 某些组件在特定 ROM 版本上受保护，
    * 整批一起发会中途抛错导致后面的漏掉。
+   *
+   * 两种停手都认，与应用侧同口径：连接断了标「连接已中断」，
+   * 用户按停止标「已按你的要求停止」。只认前者的话，用户在 37 项里
+   * 跑到第 5 项发现勾错了，剩下的 32 项会继续被停用 —— 而他自己按了停止。
    */
-  async disable(packages: string[]): Promise<VendorBatchResult[]> {
+  async disable(
+    packages: string[],
+    onProgress?: VendorBatchProgress,
+    signal?: AbortSignal,
+  ): Promise<VendorBatchResult[]> {
+    return this.#applyBatch(packages, 'disable', onProgress, signal);
+  }
+
+  /** 批量恢复组件 */
+  async enable(
+    packages: string[],
+    onProgress?: VendorBatchProgress,
+    signal?: AbortSignal,
+  ): Promise<VendorBatchResult[]> {
+    return this.#applyBatch(packages, 'enable', onProgress, signal);
+  }
+
+  /**
+   * 停用 / 恢复的共用循环。
+   *
+   * 两条路径此前各写一遍循环，于是「剩余项标什么」和「进度怎么报」
+   * 迟早会分叉 —— 实际已经分叉过一次（应用侧补了 `skipped`，
+   * 品牌侧晚一轮才补）。差异只有命令与成功文案，其余收在这里。
+   */
+  async #applyBatch(
+    packages: string[],
+    action: 'disable' | 'enable',
+    onProgress?: VendorBatchProgress,
+    signal?: AbortSignal,
+  ): Promise<VendorBatchResult[]> {
     const allowed = new Set(PROFILES[this.#vendor].bloat.map((item) => item.package));
     const results: VendorBatchResult[] = [];
+    const stopped = (): boolean => this.#shell.aborted || signal?.aborted === true;
+    const stopMessage = (): string =>
+      this.#shell.aborted ? VENDOR_STOPPED : VENDOR_CANCELLED;
+    const command =
+      action === 'disable'
+        ? (name: string) => `pm disable-user --user 0 ${quote(name)}`
+        : (name: string) => `pm enable ${quote(name)}`;
+    const doneText = action === 'disable' ? '已停用' : '已恢复';
+    const outsideText =
+      action === 'disable'
+        ? '不在当前品牌的可停用清单内'
+        : '不在当前品牌的可恢复清单内';
+    const active = this.#operationSignal(signal);
 
     for (let i = 0; i < packages.length; i++) {
       const name = packages[i];
-      // 连接已结束：剩余项一次性标记「未执行」并退出，不再朝死链路发命令
-      if (this.#shell.aborted) {
+
+      // 连接断了 / 用户按了停止：剩余项一次性标记「未执行」并退出
+      if (stopped()) {
         for (const rest of packages.slice(i)) {
-          results.push({ package: rest, ok: false, skipped: true, message: VENDOR_STOPPED });
+          results.push({ package: rest, ok: false, skipped: true, message: stopMessage() });
         }
-        break;
+        return results;
       }
-      // 只允许停用清单内的组件，防止有人通过改 UI 传入任意包名
+
+      // 只允许操作清单内的组件，防止有人通过改 UI 传入任意包名
       if (!allowed.has(name)) {
-        results.push({ package: name, ok: false, message: '不在当前品牌的可停用清单内' });
+        results.push({ package: name, ok: false, message: outsideText });
         continue;
       }
+
+      onProgress?.(i + 1, packages.length, name);
       try {
-        // 正在执行的这一条也要能被断线打断：底层 spawn 可能永远不兑现
-        const output = await raceAbort(
-          this.#shell.mutation(`pm disable-user --user 0 ${quote(name)}`),
-          this.#shell.signal,
-        );
-        results.push({ package: name, ok: true, message: output.trim() || '已停用' });
+        // 正在执行的这一条也要能被停：底层 spawn 可能永远不兑现
+        const output = await raceAbort(this.#shell.mutation(command(name)), active);
+        results.push({ package: name, ok: true, message: output.trim() || doneText });
       } catch (error) {
+        /*
+         * 被我们自己掐断的这一条不是失败，也不是「未执行」——
+         * 命令已经发出去了，只是没等到回应。标 `unknown` 才不会
+         * 把「剩余 N 个没有执行」的数字多算一个。
+         */
+        if (stopped()) {
+          results.push({ package: name, ok: false, unknown: true, message: VENDOR_UNKNOWN });
+          for (const rest of packages.slice(i + 1)) {
+            results.push({ package: rest, ok: false, skipped: true, message: stopMessage() });
+          }
+          return results;
+        }
         results.push({
           package: name,
           ok: false,
@@ -456,39 +532,23 @@ export class VendorService {
     return results;
   }
 
-  /** 批量恢复组件 */
-  async enable(packages: string[]): Promise<VendorBatchResult[]> {
-    const allowed = new Set(PROFILES[this.#vendor].bloat.map((item) => item.package));
-    const results: VendorBatchResult[] = [];
-
-    for (let i = 0; i < packages.length; i++) {
-      const name = packages[i];
-      // 同上：连接断了就停手，剩余项标记「未执行」
-      if (this.#shell.aborted) {
-        for (const rest of packages.slice(i)) {
-          results.push({ package: rest, ok: false, skipped: true, message: VENDOR_STOPPED });
-        }
-        break;
-      }
-      if (!allowed.has(name)) {
-        results.push({ package: name, ok: false, message: '不在当前品牌的可恢复清单内' });
-        continue;
-      }
-      try {
-        const output = await raceAbort(
-          this.#shell.mutation(`pm enable ${quote(name)}`),
-          this.#shell.signal,
-        );
-        results.push({ package: name, ok: true, message: output.trim() || '已恢复' });
-      } catch (error) {
-        results.push({
-          package: name,
-          ok: false,
-          message: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-    return results;
+  /**
+   * 批量用的复合取消信号：连接级 + 操作级。
+   *
+   * 与 `app.service` 同形状。两处各写一遍的代价是「只拼了一半」——
+   * 只拼连接级时，点停止后当前那条仍要跑到命令自己返回。
+   */
+  #operationSignal(signal?: AbortSignal): AbortSignal {
+    const sources = [this.#shell.signal, ...(signal ? [signal] : [])].filter(
+      (item, index, list) => list.indexOf(item) === index,
+    );
+    if (sources.length === 1) return sources[0];
+    if (typeof AbortSignal.any === 'function') return AbortSignal.any(sources);
+    const controller = new AbortController();
+    const forward = () => controller.abort(sources.find((item) => item.aborted)?.reason);
+    if (sources.some((item) => item.aborted)) forward();
+    else for (const item of sources) item.addEventListener('abort', forward, { once: true });
+    return controller.signal;
   }
 
   /** 读品牌设置项当前值 */

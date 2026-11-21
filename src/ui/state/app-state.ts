@@ -38,6 +38,15 @@ export interface ProgressState {
   total: number;
   /** 百分比 0–100；总量未知时为 -1，界面据此改为只显示已传字节数 */
   percent: number;
+  /**
+   * 数值单位：字节还是条数。
+   *
+   * 文件传输报的是字节，批量操作报的是「第几个应用」。两者共用同一条
+   * 进度条（同一时刻只该有一条），但渲染规则不同 —— 把条数按字节
+   * 格式化会显示成「3 B」，那种数字比不显示更容易让人误解。
+   * 缺省按字节，与 T-012 建这条通路时的行为一致。
+   */
+  unit?: 'bytes' | 'count';
 }
 
 /** 一条提示消息 */
@@ -176,6 +185,29 @@ export function reportProgress(label: string, done: number, total: number): void
 }
 
 /**
+ * 上报一次「按条数」的进度（批量操作）。
+ *
+ * 与 `reportProgress` 分开的原因只有一个：单位。
+ * 降频逻辑完全复用同一个 `ProgressThrottle` —— 批量跑到第 3 个时
+ * 不该等 120 ms 才更新，而 `accept()` 已经处理了「标签变化立即放行」。
+ */
+export function reportCountProgress(label: string, done: number, total: number): void {
+  if (total > 0 && done >= total) {
+    finishProgress(label, done, total);
+    return;
+  }
+  const tick: ProgressTick | null = progressThrottle.accept({ label, done, total });
+  if (!tick) return;
+  progress.set({
+    label: tick.label,
+    done: tick.done,
+    total: tick.total,
+    percent: tick.percent,
+    unit: 'count',
+  });
+}
+
+/**
  * 传输收尾：交终值并留在界面上给用户看一眼，随后自动消失。
  *
  * 为什么不是立刻清空：进度条「闪一下就没了」等于什么都没看到 ——
@@ -189,6 +221,8 @@ export function finishProgress(label: string, done: number, total: number): void
       done: tick.done,
       total: tick.total,
       percent: tick.percent,
+      // 收尾沿用在途时的单位：`finish()` 只认数值，不知道这一条是条数还是字节
+      unit: progress.value?.unit,
     });
   }
   progressThrottle.reset();

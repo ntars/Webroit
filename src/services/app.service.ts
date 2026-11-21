@@ -56,6 +56,15 @@ export interface BatchResult {
    * 那些包的权限或存储问题，而真正的原因是线掉了。
    */
   skipped?: boolean;
+  /**
+   * 命令已经发出去，但没等到回应就停下了 —— 结果未知。
+   *
+   * 为什么必须与 `skipped` 分开：`skipped` 的契约是「命令压根没发出去」，
+   * 重试一定安全。而正在执行时被掐断的那一条**已经发到了设备**：`uninstall`
+   * 幂等无所谓，`clearData` 不幂等 —— 用户若按「未执行」的理解去重试，
+   * 会清掉中断之后新产生的数据。两句话混作一句，代价是数据。
+   */
+  unknown?: boolean;
 }
 
 /**
@@ -64,6 +73,38 @@ export interface BatchResult {
  * 写清「没执行」而不是「失败」，用户才知道不用去查这些包本身。
  */
 const STOPPED_MESSAGE = '连接已中断，这一条没有执行';
+
+/**
+ * 正在执行的那一条被掐断时的文案。
+ *
+ * 为什么不能和上面两句共用：那两句说的是「没有执行」，而这一条**命令已经
+ * 发出去了**，只是没等到回应 —— 设备到底改没改，这里不知道。把它说成
+ * 「没有执行」，用户会放心重试；可 `clearData` 这类动作不幂等，重试会清掉
+ * 中断之后新产生的数据。所以这一条只能如实说「结果未知」。
+ */
+const UNKNOWN_MESSAGE = '命令已发出但没有等到回应，这一条的结果未知';
+
+/**
+ * 用户自己按下停止时，剩余项的原因文案。
+ *
+ * 与断线分开：两者都让剩余项「未执行」，但下一步完全不同 ——
+ * 断线要去查数据线，主动停止只需要知道「剩下的我没让它跑」。
+ * 混成一句，用户会以为自己把线弄松了。
+ */
+const CANCELLED_MESSAGE = '已按你的要求停止，这一条没有执行';
+
+/**
+ * 批量进度回调。
+ *
+ * `done` 是**已经开始处理**的条数（含正在跑的这一条），`total` 是勾选总数。
+ * 界面据此显示「第 3 / 共 20 个」，用户才知道还剩多久 —— 在此之前批量
+ * 全程只有一句「处理中…」，200 个应用要跑几分钟，中间没有任何刻度。
+ *
+ * 为什么这个回调从 T-015 声明到 T-033 才真正接上：`batch()` 第三个参数
+ * 早就写着，但四个调用点一个都没传。声明存在不等于有人消费，
+ * 与 T-012「progress 信号零消费」是同一个形状。
+ */
+export type BatchProgress = (done: number, total: number, current: string) => void;
 
 /** uninstallLock 的 service call 事务号，按 API 等级对应 */
 const UNINSTALL_LOCK_TRANSACTION: Record<number, number> = {
@@ -294,20 +335,33 @@ export class AppService {
    * 批量操作。逐条执行并收集结果，单个失败不影响后续。
    * 通过 onProgress 回传进度，UI 可以显示进度条。
    *
-   * **连接中断即停手**：每条之前检查 `#shell.aborted`，一旦为真就把剩余项
-   * 标记为「未执行」并退出循环，不再向已经断开的链路发命令。
+   * **两种停手都要认**：
+   * - 拔线（连接级 `shell.abort()`）—— 剩余项标「连接已中断」；
+   * - 用户点「停止」（操作级 `runScoped` 登记的信号）—— 剩余项标「已按你的要求停止」。
    *
-   * 为什么这件事不能只靠 signal：单条命令自己会响应中断（`shell()` 内部
-   * 把 signal 透给驱动），但**循环是同步的**，前一条抛错被 catch 之后
-   * 它会毫不犹豫地开始下一条。拔线时那个 catch 里捕获的很可能是
-   * 「设备已断开」，然后循环继续跑 50 条 —— 每条都要等 USB 超时。
-   * 所以需要一次显式的开关检查，而不是指望异常自己把循环打断。
+   * 判据是 `#shell.aborted`（连接级）+ 循环外那个 `stopped()`。
+   * 只判连接级的话，用户在批量跑到第 3 个时点停止，循环会继续把剩下 197 个
+   * 一条条发给仍然活着的链路 —— 命令确实会成功，但那不是用户要的。
+   * 工程上更糟：`runScoped` 只是把信号合进每次命令，循环本身不响应，
+   * 于是「界面停了、设备还在被改」，而这正是 T-019 修过的形状。
    */
   async batch(
     names: string[],
     action: 'enable' | 'disable' | 'uninstall' | 'clearData' | 'forceStop',
-    onProgress?: (done: number, total: number, current: string) => void,
+    onProgress?: BatchProgress,
+    signal?: AbortSignal,
   ): Promise<BatchResult[]> {
+    /**
+     * 循环级停止判据。
+     *
+     * 两个来源取或：连接断了、或用户按了停止。用函数而不是在两个地方
+     * 各写一遍 —— 循环里每处都判，漏一处就等于那条路径停不下来。
+     */
+    const stopped = (): boolean => this.#shell.aborted || signal?.aborted === true;
+    /** 停止原因：连接断了优先，因为它决定了用户该查线还是查别的 */
+    const stopMessage = (): string =>
+      this.#shell.aborted ? STOPPED_MESSAGE : CANCELLED_MESSAGE;
+
     /** 单条动作，抽成闭包是为了能整体 race 一次取消信号 */
     const runOne = async (name: string): Promise<string> => {
       switch (action) {
@@ -325,30 +379,60 @@ export class AppService {
     };
 
     const results: BatchResult[] = [];
+    /** 已经因为停止而退出循环 —— 收尾时据此决定要不要把进度推到满 */
+    let halted = false;
+
     for (let i = 0; i < names.length; i++) {
       const name = names[i];
 
-      // 连接已结束：剩下的一次性标记为「未执行」并退出，不再朝死链路发命令
-      if (this.#shell.aborted) {
+      // 连接已结束 / 用户已按停止：剩下的一次性标记「未执行」并退出
+      if (stopped()) {
         for (const rest of names.slice(i)) {
-          results.push({ name: rest, success: false, skipped: true, message: STOPPED_MESSAGE });
+          results.push({ name: rest, success: false, skipped: true, message: stopMessage() });
         }
+        halted = true;
         break;
       }
 
-      onProgress?.(i, names.length, name);
+      /*
+       * 进度上报用 i + 1 而不是 i。
+       *
+       * `i` 是「已完成几条」，用户看到「第 0 / 共 20 个」会以为卡住了 ——
+       * 此刻正在处理第一条。所以报「正在处理第几条」，从 1 起数。
+       */
+      onProgress?.(i + 1, names.length, name);
       try {
         /*
          * 单条动作包成可中止的。
          *
-         * 为什么循环里的 `aborted` 检查还不够：那条检查只在两条命令**之间**
-         * 生效，而拔线时正卡着的是当前这一条 —— 底层 spawn 的 Promise
-         * 可能永远不兑现（数据线都没了，谁来回它？）。所以要 race 一次信号，
-         * 让断线能立刻把控制权拿回来，而不是等 USB 超时。
+         * 为什么循环里的判据还不够：那条检查只在两条命令**之间**生效，
+         * 而真正卡人的是正在等的那一条 —— 底层 spawn 的 Promise 可能
+         * 永远不兑现（数据线没了，谁来回它？）。所以要 race 一次信号。
+         *
+         * 复合信号要同时含连接级与操作级：只拼连接级的话，用户点停止
+         * 时当前这一条仍要跑到命令自己返回。
          */
-        const output = await raceAbort(runOne(name), this.#shell.signal);
+        const output = await raceAbort(runOne(name), this.#operationSignal(signal));
         results.push({ name, success: true, message: output.trim() || '成功' });
       } catch (error) {
+        /*
+         * 因为「停止」而抛出的这一条，既不算成功也不算「未执行」。
+         *
+         * 命令在这之前已经交给了驱动 —— 它是被我们自己掐断的，设备那边
+         * 到底改没改，这里拿不到答案。所以标 `unknown` 而不是 `skipped`：
+         * `skipped` 会被播报成「剩余 N 个没有执行」，而这一条并不在
+         * 「没有执行」里。数字多算一个，用户就会少去核实一个。
+         *
+         * 剩余项才标 `skipped` —— 它们的命令确实一条都没发出去。
+         */
+        if (stopped()) {
+          results.push({ name, success: false, unknown: true, message: UNKNOWN_MESSAGE });
+          for (const rest of names.slice(i + 1)) {
+            results.push({ name: rest, success: false, skipped: true, message: stopMessage() });
+          }
+          halted = true;
+          break;
+        }
         results.push({
           name,
           success: false,
@@ -360,7 +444,27 @@ export class AppService {
      * 中途停下时不要把进度推到满 —— 那会让进度条走到 100% 然后弹一条
      * 「剩余 26 个没执行」，两句话互相打脸。停下就停在停下的位置。
      */
-    if (!this.#shell.aborted) onProgress?.(names.length, names.length, '');
+    if (!halted && !stopped()) onProgress?.(names.length, names.length, '');
     return results;
+  }
+
+  /**
+   * 批量用的复合取消信号：连接级 + 操作级。
+   *
+   * 单独写在这里而不是复用 `shell()` 内部的 `#composeSignal`：后者是私有的，
+   * 而且它每次调用都会新拼一个对象 —— 循环里 N 次调用会建 N 个复合信号。
+   * 这里只拼一次给整批用，语义也更准：整批操作共用一个操作级信号。
+   */
+  #operationSignal(signal?: AbortSignal): AbortSignal {
+    const sources = [this.#shell.signal, ...(signal ? [signal] : [])].filter(
+      (item, index, list) => list.indexOf(item) === index,
+    );
+    if (sources.length === 1) return sources[0];
+    if (typeof AbortSignal.any === 'function') return AbortSignal.any(sources);
+    const controller = new AbortController();
+    const forward = () => controller.abort(sources.find((item) => item.aborted)?.reason);
+    if (sources.some((item) => item.aborted)) forward();
+    else for (const item of sources) item.addEventListener('abort', forward, { once: true });
+    return controller.signal;
   }
 }

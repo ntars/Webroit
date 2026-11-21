@@ -12,7 +12,7 @@
  */
 
 import { type FunctionComponent } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 
 import type { BloatState } from '@/services/vendor.service';
 import { vendorMeta, type Tool } from '@/tools/registry';
@@ -24,7 +24,14 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
-import { indexOutcomes, markPredicate, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import {
+  indexOutcomes,
+  markPredicate,
+  ROW_STATUS_HINT,
+  ROW_STATUS_LABEL,
+  ROW_STATUS_TAG,
+  type RowMark,
+} from '@/ui/state/batch-report';
 import { MarksBar } from '@/ui/components/MarksBar';
 import { disableVendor, enableVendor } from '@/ui/state/mutations';
 
@@ -32,11 +39,7 @@ interface Props {
   tools: Tool[];
 }
 
-/** 行级标记的展示文案，与 `RowStatus` 一一对应 */
-const MARK_LABEL: Record<RowStatus, string> = {
-  failed: '失败',
-  skipped: '未执行',
-};
+/** 行级标记的文案与样式统一放在 `state/batch-report`，两视图共用一份 */
 
 export const VendorView: FunctionComponent<Props> = ({ tools }) => {
   const current = useSignal(services);
@@ -45,6 +48,8 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
   const [error, setError] = useState<Explanation | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
+  /** 当前批量的取消源，与 `AppsView` 同口径：操作级，不动连接 */
+  const batchAbort = useRef<AbortController | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   /** 上一次操作里没成功的组件，与 `AppsView` 同一套行级标记 */
   const [marks, setMarks] = useState<Map<string, RowMark>>(() => new Map());
@@ -144,16 +149,20 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
     if (!current || selected.size === 0 || busy) return;
     setBusy(true);
     const names = [...selected];
+    // 每次批量一把新取消源 —— 复用已 aborted 的会立刻失败
+    const controller = new AbortController();
+    batchAbort.current = controller;
     try {
       /*
        * 走动作规格表而不是直调服务：停用系统组件是变更操作，
        * 与工具卡片里同一件事共用确认门与审计留底。
        * 上一版这里是裸调用 —— 勾选十几个组件点一下就全停了，没有一句确认。
        */
+      const control = { signal: controller.signal };
       const outcome =
         action === 'enable'
-          ? await enableVendor(current, names)
-          : await disableVendor(current, names);
+          ? await enableVendor(current, names, control)
+          : await disableVendor(current, names, control);
       if (outcome.status === 'cancelled') return;
 
       // 同 AppsView：交完整结果数组，失败项的名称与原文才有出口
@@ -162,6 +171,8 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
         ok: item.ok,
         message: item.message,
         skipped: item.skipped,
+        // 正在跑的那条被掐断：命令已发出，结果未知（与「未执行」分开）
+        unknown: item.unknown,
       }));
       reportBatch(normalized, action === 'enable' ? '恢复' : '停用');
       // 失败与未执行落在行上，用户不必靠包名去清单里翻找
@@ -169,9 +180,12 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
       setSelected(new Set());
       await scan();
     } catch (caught) {
+      // 用户按了停止，不该弹红条 —— 结局由 reportBatch 说清
+      if ((caught as Error)?.name === 'AbortError') return;
       const explained = explainError(caught);
       toast('error', explained.reason);
     } finally {
+      if (batchAbort.current === controller) batchAbort.current = null;
       setBusy(false);
     }
   };
@@ -239,14 +253,16 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
 
       {selected.size > 0 && (
         <div class="vendor-bar">
-          <span class="apps__batch-count">已选 {selected.size} 个</span>
+          <span class="apps__batch-count">
+            {busy ? `正在处理 ${selected.size} 个…` : `已选 ${selected.size} 个`}
+          </span>
           <button
             type="button"
             class="btn btn--primary btn--sm"
             disabled={busy}
             onClick={() => void apply('disable')}
           >
-            {busy ? '处理中…' : '停用选中'}
+            停用选中
           </button>
           <button
             type="button"
@@ -256,9 +272,20 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
           >
             恢复选中
           </button>
+          {/* 停止：批量期间唯一的出口，与 AppsView 同口径 */}
+          {busy && (
+            <button
+              type="button"
+              class="btn btn--secondary btn--sm apps__batch-stop"
+              onClick={() => batchAbort.current?.abort(new Error('用户已取消'))}
+            >
+              停止
+            </button>
+          )}
           <button
             type="button"
             class="btn btn--ghost btn--sm"
+            disabled={busy}
             onClick={() => setSelected(new Set())}
           >
             取消
@@ -357,12 +384,10 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
                               */}
                             {mark && (
                               <span
-                                class={
-                                  mark.status === 'skipped' ? 'tag tag--neutral' : 'tag tag--danger'
-                                }
-                                title={mark.message || '连接中断，这条命令没有发出去'}
+                                class={ROW_STATUS_TAG[mark.status]}
+                                title={mark.message || ROW_STATUS_HINT[mark.status]}
                               >
-                                {MARK_LABEL[mark.status]}
+                                {ROW_STATUS_LABEL[mark.status]}
                               </span>
                             )}
                           </div>
