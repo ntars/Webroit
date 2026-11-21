@@ -676,7 +676,7 @@ npm run preview    # 本地预览构建产物
 
 ### 7.3a 一致性校验
 
-十四份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」和「这些脚本是不是真的在流水线里跑」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+十五份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」、「这些脚本是不是真的在流水线里跑」和「起浏览器留下的临时目录收没收干净」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 ```bash
 npm run verify:docs     # README 的记录 vs 仓库现状（需先 build）
@@ -692,6 +692,7 @@ npm run verify:hydrate  # 「未连接先浏览 → 连接 → 同一屏长出�
 npm run verify:term     # 终端里那条命令挂住时，能不能就地停手且不丢排查现场（需 Chrome）
 npm run verify:entrypoints  # 命令行与 MCP Server：真跑这两个入口，含两种管道断开（需先 build:cli）
 npm run verify:ci       # 上面这些脚本是不是真的都在 CI 里跑：逐份回查 deploy.yml，缺一步就红
+npm run verify:temp     # 临时浏览器目录：谁建、谁收、收的时候有没有兜底，以及清理失败会不会把绿灯改成红灯
 ```
 
 `verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存清单、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
@@ -703,6 +704,8 @@ npm run verify:ci       # 上面这些脚本是不是真的都在 CI 里跑：�
 `verify:entrypoints` 是这一轮新增的一份，也是唯一一份不测网页的校验 —— 它真起进程跑 `bin/webroit` 与 `bin/webroit-mcp`。为什么非要有它：`build:cli` 产出这两个交付物从来不在任何 `verify:*` 里，`verify-docs` 只数 `scripts/` 下有几份脚本，压根不管 `bin/` 里那两个东西还跑不跑得动。一个从没被运行过的交付物，说它「可用」只是猜测。它断四段：命令行基本盘（`--help` 退出码、`tools --json` 的三个数字与 README 对齐、工具 id 唯一、未知工具 / 未放行高危 / 未知子命令各自的退出码与 `kind` 字段 —— 退出码是给 agent 分支用的契约，比文案稳）；MCP 六条协议路径（initialize 版本协商、tools/list 条数与首条为设备列举、ping、未知方法 `-32601`、未知工具 `-32602`、坏 JSON `-32700` 且 id 为 null）；**两种管道断开的生存能力**；协议通道纯净（stdout 每一行都必须是合法 JSON，混进一句横幅客户端就「服务器不响应」）。第三段是本轮修掉的缺陷所在：客户端关掉 stdout 后 `process.stdout.write()` 抛 `EPIPE`，没有 `error` 监听时 Node 直接带栈退出（退出码 1），而那一刻进程手上可能正跑着一条 `pm uninstall` —— 猝死会把设备停在中间状态。两种断法各测一次，因为它们的症状完全不同：stdout 断是「客户端走了」，该优雅退出 0；stderr 断是「客户端不读日志」，此时**协议通道一个字节都还没发出去**，日志管道断了绝不能连累协议（实测不修的话 stdout 收到 0 字节、退出码 1）。两条反向探针逐条打红：摘掉 `stdio.ts` 的 `error` 监听后，两项分别报「退出码 1，stderr 有 EPIPE 堆栈」与「stdout 收到 0 字节」。
 
 `verify:ci` 是这一轮新增的一份，也是唯一一份不测产品、只测**流水线本身**的校验。起因是一次清点：仓库里有十三份校验脚本，`deploy.yml` 只跑了其中七份。剩下六份 —— `verify:theme`（80 对色）、`verify:confirm`（53 项）、`verify:batch`（29）、`verify:cancel`（20）、`verify:focus`（16）、`verify:audit`（16）—— 合共 214 项判据从未在 CI 里执行过一次。这不是「曾经进过后来被删」：`git log -S"verify:confirm" -- .github/workflows/deploy.yml` 返回零次，它们从建起来那天就没进去过。而这六份恰恰是历轮修 P0 时建的防回归线，终端命令卡死、批量失败标记、浮层焦点锁、操作记录清空，每一条都对应一次真实的用户损失；只靠人记得在本地跑，那它在别人提交时就是一条断掉的线。它断三环：正向（`package.json` 里每个 `verify:*`，`deploy.yml` 里都要有一步真的跑它）、反向（`deploy.yml` 里跑的名字都得在 `package.json` 中存在，写错一个字母那一步会以「命令不存在」失败）、孤儿（`scripts/` 下每份 `verify-*.mjs` / `probe-*.mjs` 都得有 npm script —— 写好了却没人跑，比不写更糟，因为它看起来像是有保障）。判据按 `run: npm run verify:<name>` 这一步的形状去认，不用全文 `includes`：注释里、README 引用里出现的名字不该算数。四条反向探针逐条打红：删掉 `verify:confirm` 那一步 → 指名缺它；`package.json` 里加一个假的 `verify:fake` → 指名未接线；新建一个没有 npm script 的 `verify-orphan-probe.mjs` → 同样打红；**用重复步骤充数**（删掉 `verify:focus`、再插一步重复跑 `verify:theme`）→ 仍然指名缺 `verify:focus`，因为每个名字只认一次。
+
+`verify:temp` 是这一轮新增的一份，守的是**跑完之后留没留下垃圾**，以及**清理失败会不会把绿灯改成红灯**。起因是一次清点：九份起无头 Chrome 的脚本各自给 `--user-data-dir` 指一个目录，而这个目录从来没人认真回收。三种坏法同时存在 —— `probe-focus.mjs` 直接 `rmSync` 没有 try，Chrome 子进程尚未释放句柄时报 `ENOTEMPTY`，异常冒到顶层把**一个全绿的结果**改成退出码 1（连跑三次实测：1 次 exit 0、2 次 exit 1，而三次输出都是「16 项，通过 16，失败 0」；这条脚本在 CI 里，等于流水线有约三分之二的概率在成功时报红，连着几轮的绿灯靠的是运气）；`probe-hydrate` 与 `probe-term-cancel` 建了目录、全文件零处清理；`probe-confirm` / `probe-batch-report` / `probe-cancel` / `verify-layout` / `verify-theme` / `verify-offline` 用带 pid 或随机串的固定路径，跑一次留一个，跑完就成孤儿。本机实测残留 14 个目录、合计 281 MB。修法不是逐份补 `rmSync`，而是在 `scripts/lib/temp-profile.mjs` 收成一处：`createProfile(tag)` 建唯一命名的目录，`teardown()` 先等子进程退出再删、删失败只 warn、`process.on('exit')` 兜底扫一遍未回收的。三条设计约束值得单独说：**退出码只由判据决定**，清理失败改退出码等于用噪声掩盖真结论；**先停进程再删目录**，反过来会让还在跑的 Chrome 把缓存写回去，删除看起来成功、目录却长回来；**删成功还要隔一会儿复查**，Chrome 的辅助进程（写 `VariationsSeedV2`、`segmentation_platform` 的那几个）不随主进程退出，实测目录删掉后又被建回、只剩 6 个文件 348 KB。校验脚本断五段：A 不许写死临时路径（剥注释后查字符串里的 `/tmp/`），B 建目录就得走统一模块，C 模块里每处删除都包在 try 里且不得 `process.exit`，D 相对引用必须真的存在（import 写错路径只会在运行时炸），E 进程退出有兜底。判据一律跑在「剥掉注释」的源码上 —— 第一版没剥，把自己注释里举的反例当成了真代码，七项里误报三项，而判据误报比没有判据更坏，它教人忽略红灯。三条反向探针逐条打红：把某份脚本的 profile 路径改回 `/tmp/probe-x-profile` → 指名第 63 行；摘掉模块清理的 try → 报「1 处裸调 rmSync」；在清理末尾插 `process.exit(1)` → 报「清理不接管退出码」。改后 `probe-focus` 连跑五次退出码全为 0、输出全为「16 项，通过 16，失败 0」，跑完系统临时目录归零。
 
 `verify:theme` 启动无头 Chrome 读取真实计算样式，检查所有非语义 token 的色度（确认没有混入彩色）、强调色方向（深色主题必须浅、浅色主题必须深）、以及全部前景 × 全部背景的对比度矩阵（80 对色，含终端配色、强调实底反色、控件描边与开关的 3:1 门槛）。加 `-- --markdown` 会额外打印两份可直接粘进文档的实测表格，数字全来自同一次测量，改完配色重跑一次即可，不必手抄。它此前一直写着「不进 CI —— 需要 Chrome 环境」，而这条理由从来没被验证过：下一份 `verify:layout` 同样起无头 Chrome，一样在 `ubuntu-latest` 上跑。真正的原因在脚本第 83 行 —— Chrome 路径被写死成 macOS 的 `/Applications/Google Chrome.app/...`，既不看 `CHROME_PATH` 也没有 Linux 候选路径，**放进去也启动不了**。于是「不适合进 CI」这个听起来合理的结论，掩盖了一个修得掉的缺陷：候选表补齐、与另外六份脚本同源之后，它现在就在 CI 里跑。
 
@@ -776,10 +779,10 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 触发 | 推送 `main` 分支，或在 Actions 页面手动触发 |
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
-| 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十四项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints`，共十四份，全部在 `build` 之后运行 |
+| 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十五项校验** → 上传 → 发布 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp`，共十五份，全部在 `build` 之后运行 |
 
-十四份校验脚本此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这十五份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 

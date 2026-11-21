@@ -24,6 +24,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createProfile, teardown } from './lib/temp-profile.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const JSON_OUT = process.argv.includes('--json');
@@ -127,6 +129,12 @@ if (!CHROME) {
 
 /** 起一个 Chrome 并拿到 CDP 连接 */
 async function launch(vp) {
+  /*
+   * 每档视口一个独立 profile。路径里带视口尺寸只为残留时看得懂是谁的，
+   * 唯一性由 `createProfile()` 保证 —— 原来那版拼的是 `pid`，同一轮八档互不冲突，
+   * 但跑完一个都不删，八份目录全留在系统临时目录里。
+   */
+  const profileDir = createProfile(`layout-${vp.w}x${vp.h}`);
   const child = spawn(
     CHROME,
     [
@@ -135,7 +143,7 @@ async function launch(vp) {
       '--no-sandbox',
       '--remote-debugging-port=0',
       `--window-size=${vp.w},${vp.h}`,
-      `--user-data-dir=/tmp/chrome-layout-${process.pid}-${vp.w}x${vp.h}`,
+      `--user-data-dir=${profileDir}`,
       `http://127.0.0.1:${port}/index.html`,
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -202,7 +210,7 @@ async function launch(vp) {
     return response.result?.result?.value;
   };
 
-  return { child, ws, send, sid, evaluate };
+  return { child, ws, send, sid, evaluate, profileDir };
 }
 
 /**
@@ -534,7 +542,7 @@ const drawerClose = [];
 try {
   for (const vp of VIEWPORTS) {
     const { w: width, h: height } = vp;
-    const { child, ws, send, sid, evaluate } = await launch(vp);
+    const { child, ws, send, sid, evaluate, profileDir } = await launch(vp);
     try {
       await send(
         'Emulation.setDeviceMetricsOverride',
@@ -656,7 +664,12 @@ try {
       }
     } finally {
       ws.close();
-      child.kill();
+      /*
+       * 等 Chrome 真的退再删 profile。这一档的目录只服务这一档视口，
+       * 八档各自回收 —— 原来那版把 `child.kill()` 之后就不管了，
+       * 八份 profile 目录（约 4.6 MB 一份）全留在系统临时目录里。
+       */
+      await teardown({ children: [child], profiles: [profileDir] });
     }
   }
 } catch (error) {
