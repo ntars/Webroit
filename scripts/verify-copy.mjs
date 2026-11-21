@@ -2504,6 +2504,110 @@ if (!tPwa || !tPrompt) {
   }
 }
 
+/* ─────────────── U. 广播必须交副本：就地改 + 引用判等 = 界面永远不更新 ─────────────── */
+
+/*
+ * 这一段守的是「发布订阅 + 引用判等」这个组合的经典死法。
+ *
+ * `SnapshotStore` 的形态是：内部持有一个数组，改动后挨个通知订阅方。
+ * 如果通知时交的是内部那份数组本体，订阅方拿到的前后两次入参就是同一个
+ * 引用 —— Preact 的 `setState` / `useSignal` 那一层会按 `Object.is` 判等，
+ * 结论是「没变」，界面停在旧内容上。表现是「数据在涨，列表不动」，
+ * 而这套代码里类型全对、lint 全过、单测只要不比较引用也全绿。
+ *
+ * 更隐蔽的一层：订阅方（或它顺手存下的那份引用）只要对数组做一次 `push`
+ * 或 `length = 0`，改的就是仓库自己的状态 —— 不经过 `record()`、不落盘、
+ * 不递增 `seq`，回滚顺序静默错位。
+ *
+ * 同一个坑在 `AuditLog#emit` 上已经修过一次（T-023），当时单测专门断言
+ * 「相邻两次回调不是同一引用」。但那是手写的用例，脚本这边没有判据 ——
+ * 新加一处订阅者，只要作者没想到去比较引用，就没人拦得住。所以断三条：
+ *   1. 广播的参数是副本（`[...this.#entries]`），不是本体
+ *   2. `record()` 整份替换，不得对 `#entries` 就地 `push` / `splice`
+ *   3. `subscribe()` 的首帧同样交副本（首帧走的是另一个入口）
+ *
+ * 这三条各自独立：只改 1，`record()` 就地改时引用不变仍会漏更新；
+ * 只改 2，首帧那份引用还是本体。所以分开断，不合并。
+ */
+
+/** 抠出类方法体（含 `#private` 名），按花括号配平 */
+function methodBody(code, name) {
+  const re = new RegExp(`(?:^|\\n)\\s*(?:async\\s+)?${name.replace(/[#]/g, '\\#')}\\s*\\([^)]*\\)[^{]*\\{`);
+  const m = re.exec(code);
+  if (!m) return null;
+  const open = m.index + m[0].length - 1;
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') {
+      depth--;
+      if (depth === 0) return code.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
+const tSnapshot = codeOf('src/core/snapshot.ts');
+
+if (!tSnapshot) {
+  fail('快照广播不可变性', 'src/core/snapshot.ts 存在', '缺失', '缺文件时断言必然假通过');
+} else {
+  const emitBody = methodBody(tSnapshot, '#emit');
+  const recordBody = methodBody(tSnapshot, 'record');
+  const subscribeBody = methodBody(tSnapshot, 'subscribe');
+
+  /* 环 1：广播交副本 */
+  const emitsCopy = Boolean(emitBody) && /listener\(\s*\[\s*\.\.\.this\.#entries\s*\]\s*\)/.test(emitBody);
+  const emitsRaw = Boolean(emitBody) && /listener\(\s*this\.#entries\s*\)/.test(emitBody);
+  if (!emitsCopy || emitsRaw) {
+    fail(
+      '广播交的是数组副本',
+      `#emit 交副本 ${emitsCopy} / 交本体 ${emitsRaw}`,
+      '`listener([...this.#entries])`，且不得出现 `listener(this.#entries)`',
+      '交本体时订阅方前后两次拿到同一个引用，按引用判等的渲染层会跳过更新 —— 数据涨了、界面不动',
+    );
+  } else {
+    pass('广播交的是数组副本', '#emit 每次新建数组再广播');
+  }
+
+  /* 环 2：record 整份替换，不许就地改 */
+  const inPlace = Boolean(recordBody) && /this\.#entries\.(?:push|splice|sort|unshift|pop|shift)\(/.test(recordBody);
+  /*
+   * 判据认两段而不是一段字面量：
+   * 先「以展开复制出新数组」（`[...this.#entries, entry]`，中间可以夹着截断逻辑），
+   * 再「赋值回字段」。写成 `this.#entries = [...this.#entries, entry]` 一行也对，
+   * 写成 `const next = [...this.#entries, entry]; … this.#entries = next;`
+   * 同样对 —— 后者还要顺带处理超过上限的截断，一行写不下。
+   * 只查其中一段会被「复制了但没赋值」或「赋值了但是复制别的东西」骗过。
+   */
+  const buildsCopy = Boolean(recordBody) && /\[\s*\.\.\.this\.#entries/.test(recordBody);
+  const assignsBack = Boolean(recordBody) && /this\.#entries\s*=/.test(recordBody);
+  if (inPlace || !buildsCopy || !assignsBack) {
+    fail(
+      'record 整份替换而不是就地改',
+      `就地改 ${inPlace} / 展开复制 ${buildsCopy} / 赋值回字段 ${assignsBack}`,
+      '先 `[...this.#entries, entry]` 复制，再赋值回 `this.#entries`',
+      '就地 push 会让外部留着的旧引用一起变长，历史快照自己倒回去了',
+    );
+  } else {
+    pass('record 整份替换而不是就地改', 'record 展开复制后赋值回字段，无就地变更');
+  }
+
+  /* 环 3：首帧也交副本 */
+  const firstFrameCopy =
+    Boolean(subscribeBody) && /listener\(\s*\[\s*\.\.\.this\.#entries\s*\]\s*\)/.test(subscribeBody);
+  if (!firstFrameCopy) {
+    fail(
+      '订阅首帧也交副本',
+      'subscribe 首帧没交副本',
+      '`listener([...this.#entries])`',
+      '首帧是独立入口，只改 #emit 会让「挂载那一刻」那份引用仍是本体',
+    );
+  } else {
+    pass('订阅首帧也交副本', 'subscribe 首帧交副本');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);
