@@ -672,7 +672,7 @@ npm run preview    # preview the build output locally
 
 ### 7.3a Consistency Checks
 
-Seventeen scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+Eighteen scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 26 tool definitions be split into chunks at all" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
 
 ```bash
 npm run verify:docs     # README's claims vs the repo (run after build)
@@ -690,6 +690,7 @@ npm run verify:entrypoints  # CLI and MCP Server: both run for real, including b
 npm run verify:ci       # are all of the above really run by CI: each name is looked up in deploy.yml, one missing step fails
 npm run verify:temp     # temp browser profiles: who creates them, who reclaims them, whether the reclaim is guarded, and whether a failed reclaim can turn green into red
 npm run verify:install  # once installed, does the install button in the title bar retire itself (needs Chrome)
+npm run verify:split    # should the 26 tool definitions be split per partition: bundles twice, measures the deferrable share of first-paint gzip
 ```
 
 `verify:docs` checks every fact that can be recomputed from the repository: source file and line counts, artifact file count and size, per-chunk gzip sizes, icon total and first-paint total, tool counts (the 26 / 24 / 34 trio), brand count, the distribution of `any`, unit-test file and case counts, the Service Worker precache manifest, the contrast pair matrix, the Preferences panel chain (fields → mounted → theme written to the DOM → documented wording), and whether the Chinese and English docs have matching section counts. It runs in CI as a post-build step and fails the deploy on any mismatch. The icon and first-paint totals were added this round: those two rows in 12.1 had no check at all, so re-exporting an icon or changing what ships on first paint turned them silently wrong while every other row stayed green.
@@ -786,10 +787,10 @@ The workflow file is `.github/workflows/deploy.yml`, behaving as follows:
 | Trigger | Push to the `main` branch, or manual dispatch from the Actions page |
 | Permissions | `contents: read` / `pages: write` / `id-token: write`; no long-lived secrets |
 | Concurrency | One deployment at a time, `cancel-in-progress: false` to avoid leaving a half-finished site |
-| Steps | Checkout → Node 20 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **seventeen checks** → upload → deploy |
-| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` — seventeen in all, every one after `build` |
+| Steps | Checkout → Node 20 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **eighteen checks** → upload → deploy |
+| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` — eighteen in all, every one after `build` |
 
-Of those seventeen, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
+Of those eighteen, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
 
 On first use, set Source to **GitHub Actions** under repository Settings → Pages. On other platforms (Netlify, Vercel, Cloudflare Pages), fill in the build command `npm run build` and the output directory `dist`.
 
@@ -1113,7 +1114,28 @@ Build time 0.8 seconds, 180 modules. Type checking via `tsc --noEmit` reports ze
 | Terminal output merging | Consecutive same-channel text merged | Prevents line-by-line rendering from stuttering on long commands |
 | Service Worker precache | 11 files | Every build artifact precached (`sw.js` excepted), ADB chunk included |
 
-### 12.3 Not Yet Measured
+### 12.3 Tool Bundle Splitting — Evaluated, Not Doing It
+
+The 26 tool definitions live in seven files under `src/tools/defs/`, all of them in the first paint bundle. "Only the tool you click needs to run" sounds like a reason to split, but splitting carries three fixed costs per tool: a loading state, a failure state, and the chunk's own import overhead. So measure first. `npm run verify:split` bundles twice with esbuild and produces recomputable numbers (the ADB transport is marked external so it never inflates the denominator):
+
+| Item | gzip | Share of first paint |
+|---|---|---|
+| First paint bundle (whole `src/main.tsx`) | 60.03 KB | 100% |
+| `defs/` total share of first paint gzip | 6.06 KB | **about 10.1%** |
+| ├ of which deferrable (all 26 `run()` bodies stubbed) | 2.19 KB | **about 3.7%** |
+| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 3.86 KB | about 6.4% |
+
+Marginal contribution per file (stubbed alone, others intact): `system` 2.13% / `display` 2.06% / `apps` 1.93% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `device` 0.34%.
+
+Conclusion and reasoning:
+
+1. **Only 2.19 KB is deferrable — 3.66% of first paint**, far below the 10% threshold hard-coded in the script. Saving two-odd KB would cost a loading and failure path on every tool. Not worth it.
+2. **The remaining 6.43% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
+3. **First paint gzip is 60.0 KB — 15% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
+
+The threshold is not arbitrary: split only at ≥ 10%. The script's value is not today's green light; it is that if someone later fattens a tool's execution body, this conclusion fails automatically and turns red instead of sitting in the docs quietly lying.
+
+### 12.4 Not Yet Measured
 
 Four items are **unmeasured**: mirroring latency, large-file transfer throughput, logcat throughput at 100,000 lines, and memory usage. The corresponding features (mirroring, live logcat streaming) are not implemented in v0.1. They fall in the v0.2 range on the roadmap, at which point measurements will be added together with device model and connection method.
 
