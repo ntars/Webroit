@@ -189,6 +189,16 @@ jobs:
         # 立刻执行 —— 表现是横幅一次都不渲染、页面自己 reload。
         run: npm run verify:unload
 
+      - name: 校验安装入口
+        # 顶栏那个「安装为桌面应用」按钮读到的是两个「一辈子只变一次」的状态：
+        # 浏览器可不可安装、以及当前是不是已经装成独立窗口。
+        # 前者有订阅，后者曾写成 `useState(isStandalone)` —— 挂载那一刻求值一次，
+        # 之后永不更新。用户装完从桌面图标打开，按钮仍在，点下去静默无事发生。
+        # 这一步真跑浏览器：可安装时按钮出现、切进 standalone 后消失、
+        # 派发 appinstalled 后消失、退回浏览器模式后回来、
+        # 以及用户点「取消」后也消失（事件已消费，留着就是死键）。
+        run: npm run verify:install
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 

@@ -2362,6 +2362,148 @@ if (!sBusy || !sGuard || !sApp || !sPwa || !sAppState || !sToolCard || !sTermina
   }
 }
 
+/* ─────────────── T. 顶栏那两个入口，状态变了要有人通知界面 ─────────────── */
+
+/*
+ * 这一段守的是「快照 vs 订阅」这个区别。
+ *
+ * 顶栏的安装按钮读到两个状态：浏览器可不可安装、以及当前是不是已经装成
+ * 独立窗口。两者都是「一辈子只变一次」的值，所以特别容易写成
+ * `const [x] = useState(fn)` —— 挂载时求值一次，之后永不更新。
+ * 写法完全合法、类型全对、lint 全过，只有时间轴能暴露它：
+ *
+ *   - `available`：`beforeinstallprompt` 到达后才为真。挂载时读快照，
+ *     事件晚到时按钮永远不出现。这条在 T-009 那一轮就修过（有订阅）。
+ *   - `installed`：`display-mode` 或 `appinstalled` 变化后才为真。
+ *     挂载时读快照 → 用户装完从桌面图标打开，顶栏仍挂着「安装」按钮。
+ *     点它 `promptInstall()` 没有可用事件、`return false`，界面一声不响。
+ *     用户看到的是「点了没反应」，于是反复点。
+ *
+ * 实测（375px 真浏览器，`scripts/probe-install.mjs`）：改前第 2 项与第 5 项红，
+ * 改后六项全绿。第 5 项是查这一段时顺带挖出来的第二个缺陷 —— 用户点了
+ * 「取消」之后事件已被消费，但界面那份 `available` 还停在 `true`，
+ * 于是留着一个永远只会静默 `return false` 的按钮。
+ *
+ * 所以断五条：
+ *   1. 核心层导出订阅函数，且真的挂了两条变化源（display-mode + appinstalled）
+ *   2. 按钮订阅它，而不是把快照存进 state
+ *   3. 可安装状态只有一个广播出口（三条变化路径共用，抄漏一条就是第 5 项那个缺陷）
+ *   4. `promptInstall()` 消费事件后要广播「不可安装了」
+ *   5. 反向禁令：按钮不得再出现 `useState` 里直接存 `isStandalone()` 的写法
+ */
+
+/**
+ * 抠出一个函数（或箭头函数赋值）的函数体。
+ *
+ * 为什么要它：这一段有两条判据原本写成「全文正则」，
+ * 结果被同文件里另一处同名写法蒙混过去 ——
+ *   - 「appinstalled 挂了 emitStandalone」在 `watchInstallPrompt` 里还有一个
+ *     `addEventListener('appinstalled', () => …)`，全文匹配照样命中，
+ *     把核心那条摘掉仍然全绿；
+ *   - 「消费事件后广播」在 `appinstalled` 的处理里也是
+ *     `installPrompt = null;` 紧跟 `emitInstall(false)`，跨函数匹配照样命中。
+ * **判据必须限定在被测函数体内**，跨函数匹配等于在测别的东西。
+ *
+ * 做法：从 `function 名字(` 之后，按花括号配平切到对应闭括号。
+ */
+function bodyOf(code, name) {
+  const start = code.indexOf(`function ${name}(`);
+  if (start === -1) return null;
+  const open = code.indexOf('{', start);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') {
+      depth--;
+      if (depth === 0) return code.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
+const tPwa = codeOf('src/core/pwa.ts');
+const tPrompt = codeOf('src/ui/components/PwaPrompt.tsx');
+
+if (!tPwa || !tPrompt) {
+  fail(
+    '安装入口状态订阅',
+    `core/pwa.ts ${Boolean(tPwa)} / PwaPrompt.tsx ${Boolean(tPrompt)}`,
+    '两份都在',
+    '缺文件时断言必然假通过，宁可报红也不静默跳过',
+  );
+} else {
+  const watchBody = bodyOf(tPwa, 'watchStandalone') ?? '';
+  const promptBody = bodyOf(tPwa, 'promptInstall') ?? '';
+
+  /* 环 1：订阅函数存在，且两条变化源都挂在那一个函数里 */
+  const exportsHook = /export function onStandaloneChange\s*\(/.test(tPwa);
+  const listensMedia = /matchMedia\?\.\('\(display-mode: standalone\)'\)\.addEventListener\?\.\(\s*'change'/.test(
+    watchBody,
+  );
+  const listensAppInstalled = /addEventListener\(\s*'appinstalled'\s*,\s*emitStandalone\s*\)/.test(
+    watchBody,
+  );
+
+  if (!exportsHook || !listensMedia || !listensAppInstalled) {
+    fail(
+      '独立窗口状态有订阅源',
+      `导出订阅 ${exportsHook} / display-mode 变化 ${listensMedia} / appinstalled→emitStandalone ${listensAppInstalled}`,
+      '三条同时成立，且两条监听都挂在 watchStandalone 里',
+      '少听 display-mode：Chrome 装完按钮不消失；少听 appinstalled：Safari 的「添加到主屏幕」完全不改变当前标签页的模式，按钮永远不消失',
+    );
+  } else {
+    pass('独立窗口状态有订阅源', 'onStandaloneChange + display-mode change + appinstalled');
+  }
+
+  /* 环 2：按钮订阅它；环 5：不得退回「state 里存快照」 */
+  const subscribes = /useEffect\(\s*\(\)\s*=>\s*onStandaloneChange\(/.test(tPrompt);
+  const snapshotInState = /useState\(\s*isStandalone\s*\)/.test(tPrompt);
+  /*
+   * `useState(isStandalone)` 作为**初始值**是允许的 —— 它让首帧就正确，
+   * 而订阅会立刻回报真值。真正要禁的是「只有初始值、没有订阅」。
+   * 所以判据的主语是「订阅在不在」，快照只作为报错时的事实补充。
+   * （写成「出现快照就红」会逼着人把首帧改错，那是拿视觉抖动换一句口号。）
+   */
+  if (!subscribes) {
+    fail(
+      '安装按钮订阅独立窗口状态',
+      `订阅 ${subscribes} / 快照当唯一来源 ${snapshotInState}`,
+      '必须订阅 onStandaloneChange',
+      '快照只在挂载那一刻正确；用户装完从桌面图标打开，按钮仍在，点下去静默无事发生',
+    );
+  } else {
+    pass('安装按钮订阅独立窗口状态', 'onStandaloneChange 订阅 + 初始值仅为首帧');
+  }
+
+  /* 环 3：可安装状态只有一个广播出口 */
+  const broadcastCount = (tPwa.match(/for \(const listener of installListeners\)/g) ?? []).length;
+  const hasEmitFn = /function emitInstall\(/.test(tPwa);
+  if (broadcastCount !== 1 || !hasEmitFn) {
+    fail(
+      '可安装状态单一广播出口',
+      `广播出现 ${broadcastCount} 处 / emitInstall ${hasEmitFn}`,
+      '广播只写在 emitInstall 里，其余路径都调它',
+      '三条变化路径各抄一遍 for 循环时，抄漏的必然是「事件被消费」那条 —— 用户点取消后按钮还在',
+    );
+  } else {
+    pass('可安装状态单一广播出口', 'emitInstall 一处广播，三条路径共调');
+  }
+
+  /* 环 4：消费事件后要广播（只看 promptInstall 自己的函数体） */
+  const consumed = /installPrompt = null;[\s\S]{0,80}?emitInstall\(false\)/.test(promptBody);
+  if (!consumed) {
+    fail(
+      '安装事件被消费后通知界面',
+      'promptInstall 里置空事件后没有广播',
+      '置空 + 同一函数内 emitInstall(false)',
+      '事件只能用一次是正确实现，但不通知界面就留下一个点了永远没反应的死键',
+    );
+  } else {
+    pass('安装事件被消费后通知界面', 'promptInstall：先置空再广播');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);
