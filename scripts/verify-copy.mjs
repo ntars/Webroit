@@ -1994,6 +1994,77 @@ if (mutationsCode) {
   }
 }
 
+/* ─────────────── Q. 「可逆」这一档改过设备，就必须进得了操作记录 ─────────────── */
+/*
+ * 这一段守的是一条**口径分裂**：同一个项目里两张表说了两件事。
+ *
+ * - README 13.3 的能力分级表：「1 可逆 —— 点即执行，改前自动记快照，**写操作记录**」
+ * - `ToolCard.tsx` 的实际判据：`if (tool.risk >= 2)`
+ *
+ * 于是 7 个真改设备状态的工具一次记录都不留：`system.write`（字体/动画/锁屏）、
+ * `system.statusIcons`（藏状态栏图标）、`system.immersive`（沉浸模式）、
+ * `system.wifi`（改 captive portal / NTP）、`system.rollback`（批量回放还原命令）、
+ * `battery.restore`（还原电池读数）、`files.transfer`（推送/拉取）。
+ * 它们不弹确认框是对的 —— 改错能退回去，多问一次只是烦人。
+ * 但「不拦」和「不记」是两条轴：操作记录页自己的定位是
+ * 「这份日志是本机唯一的『改过什么』追溯线索」，改过却不留痕正是它要防的。
+ *
+ * 断两条：
+ *   1. `ToolCard` 的留底判据必须是 `shouldAudit(` 调用，不得回退成字面量比较
+ *   2. `AUDITED_RISK` 常量值必须 ≤ 1 —— 否则改一个常量就能让上面所有断言失去意义
+ */
+const cardForAudit = codeOf('src/ui/components/ToolCard.tsx');
+const registryForAudit = codeOf('src/tools/registry.ts');
+
+if (!cardForAudit || !registryForAudit) {
+  fail('可逆档留底判据', 'ToolCard.tsx / registry.ts', '缺失', '这两个文件不见了，断言失去意义');
+} else {
+  const strippedCard = stripComments(cardForAudit);
+  const usesPredicate = /shouldAudit\s*\(\s*tool\.risk\s*\)/.test(strippedCard);
+  /*
+   * 反向判据单写一条，不只靠上面那条的否命题。
+   *
+   * 字面量比较有若干种写法（`>= 2`、`> 1`、`=== 2 || === 3`），
+   * 只查「有没有 shouldAudit」时，加一句 `&& tool.risk >= 2` 照样命中；
+   * 所以这里单独禁止「在留底分支里出现 tool.risk 的字面量比较」。
+   */
+  const literalCompare = /tool\.risk\s*(?:>=|>|===|==)\s*[0-9]/.test(strippedCard);
+
+  if (!usesPredicate || literalCompare) {
+    fail(
+      'ToolCard 留底走统一判据',
+      `shouldAudit ${usesPredicate} / 仍是字面量比较 ${literalCompare}`,
+      'shouldAudit(tool.risk)，且不得再出现 tool.risk 与数字比较',
+      '写成 risk >= 2 会让「可逆」这一档（7 个工具）改过设备却查不到任何记录',
+    );
+  } else {
+    pass('ToolCard 留底走统一判据', 'shouldAudit(tool.risk)，可逆及以上都留底');
+  }
+
+  const threshold = /export\s+const\s+AUDITED_RISK\s*:\s*RiskLevel\s*=\s*([0-9])/.exec(
+    stripComments(registryForAudit),
+  );
+  const value = threshold ? Number(threshold[1]) : null;
+
+  if (value === null) {
+    fail(
+      '留底阈值可被解析',
+      'export const AUDITED_RISK: RiskLevel = N',
+      '未找到常量声明',
+      '阈值必须是一个具名常量，行内魔法数字会让文档口径无处对齐',
+    );
+  } else if (value > 1) {
+    fail(
+      '留底阈值不得高于可逆档',
+      `AUDITED_RISK = ${value}`,
+      '≤ 1',
+      '调到 2 就等于把「可逆」整档移出操作记录 —— 单测会跟着一起失效，看不出破绽',
+    );
+  } else {
+    pass('留底阈值不得高于可逆档', `AUDITED_RISK = ${value}（只读不记，可逆及以上都记）`);
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

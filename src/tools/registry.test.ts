@@ -12,6 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceCapabilities } from '@/core/session/device-session';
 import {
+  AUDITED_RISK,
   MODULES,
   VENDORS,
   allTools,
@@ -19,6 +20,7 @@ import {
   findTool,
   registerTool,
   registryStats,
+  shouldAudit,
   toolsOfModule,
   vendorMeta,
   visibleModules,
@@ -164,6 +166,33 @@ describe('visibleTools', () => {
     const onXiaomi = visibleTools('vendor', capabilities({ props: { 'ro.product.brand': 'Xiaomi' } }));
     expect(onXiaomi.map((tool) => tool.id)).toContain('test.registry.vendor.xiaomi');
     expect(onXiaomi.map((tool) => tool.id)).not.toContain('test.registry.vendor.samsung');
+  });
+});
+
+describe('shouldAudit', () => {
+  /*
+   * 这一组守的是一条曾经写错的口径：留底的判据原本是 `risk >= 2`，
+   * 于是「可逆」这一档（改字体、藏状态栏图标、沉浸模式、修 WiFi、
+   * 还原电池、传文件）改过设备却一次记录都不写 ——
+   * 而 README 13.3 的分级表承诺的是「可逆 —— 写操作记录」。
+   */
+  it('只读不留底 —— 读一次记一条会把真正的变更淹掉', () => {
+    expect(shouldAudit(0)).toBe(false);
+  });
+
+  it('可逆必须留底 —— 不弹确认不等于没改设备', () => {
+    expect(shouldAudit(1)).toBe(true);
+  });
+
+  it('需确认与高危同样留底', () => {
+    expect(shouldAudit(2)).toBe(true);
+    expect(shouldAudit(3)).toBe(true);
+  });
+
+  it('阈值常量本身不得高于可逆档，否则上面的断言可以被改常量架空', () => {
+    // 单测 shouldAudit(1) 只证明「现在的结果对」，改常量也能让它对 ——
+    // 这条锁住常量的语义，避免有人把阈值调回 2 还以为测试仍在守。
+    expect(AUDITED_RISK).toBe(1);
   });
 });
 

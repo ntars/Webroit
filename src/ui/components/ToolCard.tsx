@@ -15,7 +15,7 @@ import { type FunctionComponent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { Tool, ToolResult } from '@/tools/registry';
-import { RISK_LABEL } from '@/tools/registry';
+import { RISK_LABEL, shouldAudit } from '@/tools/registry';
 import { capabilitiesFor } from '@/core/preview';
 import { audited } from '@/core/audit';
 import { explainError, type Explanation } from '@/core/error-copy';
@@ -134,13 +134,19 @@ export const ToolCard: FunctionComponent<Props> = ({ tool, expanded, onToggle })
 
     try {
       /*
-       * 风险 2 级以上的操作写审计。
+       * 变更型操作写审计。
        *
-       * 只记变更型操作是刻意的：只读查询（读分辨率、列应用）一次会话能跑几十遍，
-       * 全记下来会把真正的危险操作淹在噪音里，反而失去追溯价值。
+       * 判据走 `shouldAudit()`，不是字面量 `risk >= 2`。这一处曾经写死 2，
+       * 于是「可逆」这一档（改字体、藏状态栏图标、沉浸模式、修 WiFi、
+       * 还原电池、传文件）一次记录都不留 —— 它们不弹确认框是真的，
+       * 但状态确实被改了。事后想知道「谁把状态栏弄成这样」，
+       * 操作记录是唯一的线索。
+       *
+       * 只读仍然不记：读分辨率、列应用一次会话几十遍，记下来只会把
+       * 真正的变更淹掉。
        */
       let outcome: ToolResult;
-      if (tool.risk >= 2) {
+      if (shouldAudit(tool.risk)) {
         // 记下执行前的命令水位，事后按序号切出本次执行的命令
         const mark = ctx.shell.commandMark();
         outcome = await audited(

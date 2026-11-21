@@ -417,6 +417,148 @@ check(
 );
 check('取消同样不弹原生对话框', !events.find((e) => e.method === 'Page.javascriptDialogOpening'));
 
+/* ── 3. 「可逆」这一档真的留底吗 ── */
+/*
+ * 前面两项测的是「记录能上屏」，这一项测的是「该记的有没有记」。
+ *
+ * 背景：留底判据曾经是字面量 `risk >= 2`，于是 7 个 risk=1 的工具
+ * （改字体、藏状态栏图标、沉浸模式、修 WiFi、还原电池、传文件、一键还原）
+ * 改过设备却一条记录都不写，而 README 的分级表承诺「可逆 —— 写操作记录」。
+ *
+ * 为什么必须真跑浏览器、不能只做静态扫描：静态只能证明「判据写成了
+ * shouldAudit()」，证明不了「执行一次之后记录真的多了一条」——
+ * 而这中间还隔着 `audited()` 有没有被调用、`commandMark()` 切窗口对不对、
+ * 以及 `auditLog.record()` 会不会被别的路径覆盖。两层都要。
+ *
+ * 用 `system.rollback` 作被测工具：它是 risk 1、无参数、且在当前假服务下
+ * 会走到「本次会话没有需要还原的改动」这条分支 —— 不改设备、不弹确认，
+ * 正好是「静默但该留底」的典型形态。
+ */
+/*
+ * 注入一套假服务，让卡片处于「已连接」形态。
+ *
+ * 未连接时按钮文案是「连接设备后执行」，点了只会拉起设备选择框 ——
+ * 那样测到的是连接链路，不是留底判据。注入方式与 `probe-hydrate` 一致：
+ * 只写 `services` 信号，视图读到的东西与真连上时相同。
+ *
+ * 假 shell 必须带 `commandMark()` / `commandsSince()` —— `audited()` 靠这两个
+ * 切命令窗口，缺了会直接抛错，看起来像「留底坏了」。
+ */
+await evaluate(`
+  (async () => {
+    const state = await import('/src/ui/state/app-state.ts');
+    const servicesMod = await import('/src/services/index.ts');
+    const builtin = await import('/src/tools/builtin.ts');
+
+    let seq = 0;
+    const recent = [];
+    const respond = () => '';
+    const shell = {
+      driver: { serial: 'probe-serial', label: 'Probe', connected: true },
+      text: async (c) => { recent.push({ seq: ++seq, command: c }); return respond(c); },
+      shell: async (c) => ({ stdout: respond(c), stderr: '', exitCode: 0 }),
+      mutation: async (c) => { recent.push({ seq: ++seq, command: c }); return respond(c); },
+      probe: async () => '',
+      info: () => {}, reportProgress: () => {}, abort: () => {},
+      runScoped: (_signal, fn) => fn(),
+      commandMark: () => seq,
+      commandsSince: (mark) => recent.filter((item) => item.seq > mark).map((item) => item.command),
+    };
+    const capabilities = {
+      sdk: 34, release: '14', brand: 'generic', model: 'probe-model', props: {},
+      canWriteSecureSettings: true, canUseDumpsys: true, canUseWmSize: true,
+      canUseWmDensity: true, canUseSettings: true, canUsePm: true,
+      canUseCmdPackage: true, canUseScreenshot: true, canUseInput: true,
+      canUseMonkey: true, canUseSync: true, vendorNote: null,
+    };
+    const built = {
+      shell, capabilities, vendor: 'generic',
+      device: new servicesMod.DeviceService(shell, capabilities),
+      apps: new servicesMod.AppService(shell, 34),
+      display: new servicesMod.DisplayService(shell),
+      files: new servicesMod.FileService(shell, 34),
+      system: new servicesMod.SystemService(shell),
+      battery: new servicesMod.BatteryService(shell),
+      vendorService: new servicesMod.VendorService(shell, 'generic'),
+      rollback: new servicesMod.RollbackService(shell),
+    };
+    builtin.bindServices(() => built);
+    state.services.set(built);
+    state.phase.set('ready');
+    return true;
+  })()
+`);
+await settle();
+
+const riskOneBefore = await evaluate(
+  `import('/src/core/audit.ts').then((m) => m.auditLog.list().filter((e) => e.action === 'system.rollback').length)`,
+);
+
+await evaluate(`
+  (async () => {
+    const state = await import('/src/ui/state/app-state.ts');
+    state.activeModule.set('system');
+    return true;
+  })()
+`);
+await settle();
+
+const cardFound = await evaluate(`(() => {
+  const card = [...document.querySelectorAll('.tool')]
+    .find((el) => el.textContent.includes('一键还原设置'));
+  if (!card) return false;
+  card.querySelector('.tool__head')?.click();
+  return true;
+})()`);
+await settle();
+
+const ranRiskOne = await evaluate(`(() => {
+  const card = [...document.querySelectorAll('.tool')]
+    .find((el) => el.textContent.includes('一键还原设置'));
+  const btn = card && [...card.querySelectorAll('button')]
+    .find((b) => b.textContent.trim() === '执行');
+  if (!btn || btn.disabled) return 'no-button';
+  btn.click();
+  return 'clicked';
+})()`);
+
+// 执行是异步的，等记录落地
+for (let i = 0; i < 40; i++) {
+  const now = await evaluate(
+    `import('/src/core/audit.ts').then((m) => m.auditLog.list().filter((e) => e.action === 'system.rollback').length)`,
+  );
+  if (now > riskOneBefore) break;
+  await new Promise((r) => setTimeout(r, 100));
+}
+await settle();
+
+const riskOneAfter = await evaluate(
+  `import('/src/core/audit.ts').then((m) => m.auditLog.list().filter((e) => e.action === 'system.rollback').length)`,
+);
+const riskOneEntry = await evaluate(
+  `import('/src/core/audit.ts').then((m) => {
+     const hit = m.auditLog.list().filter((e) => e.action === 'system.rollback').pop();
+     return hit ? { label: hit.label, status: hit.status, module: hit.module } : null;
+   })`,
+);
+
+check('风险 1 的工具卡片能在界面上找到并展开', cardFound, cardFound ? '已展开' : '没找到卡片');
+check(
+  '风险 1 工具的执行键可点（不弹确认是设计如此）',
+  ranRiskOne === 'clicked',
+  ranRiskOne === 'clicked' ? '已点击执行' : `结果 ${ranRiskOne}`,
+);
+check(
+  '风险 1 工具执行后写入了操作记录',
+  riskOneAfter > riskOneBefore,
+  `执行前 ${riskOneBefore} 条 → 执行后 ${riskOneAfter} 条`,
+);
+check(
+  '这条记录带得出标签与分区（不是空壳）',
+  Boolean(riskOneEntry && riskOneEntry.label && riskOneEntry.module === 'system'),
+  riskOneEntry ? `${riskOneEntry.module} / ${riskOneEntry.label} / ${riskOneEntry.status}` : '没有取到记录',
+);
+
 /* ── 输出 ── */
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
