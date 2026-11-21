@@ -209,6 +209,15 @@ jobs:
         # 以及用户点「取消」后也消失（事件已消费，留着就是死键）。
         run: npm run verify:install
 
+      - name: 校验批量标记跨分区
+        # 「上一次批量哪几行没成功」这份标记与「只看未成功」开关，原本住在
+        # `AppsView` / `VendorView` 的本地 useState 里。而 ModuleView 是 switch
+        # 换组件的 —— 切走分区就卸载整棵子树，标记与开关一并归零。
+        # 「应用管理 → 品牌专区 → 应用管理」这条最自然的路走一趟回来，
+        # 列表干净、提示条早在 5 秒前消失了，用户只能凭记忆重建刚才动了谁。
+        # 这一步真跑浏览器：造一次失败 → 标记落行 → 开启筛选 → 切走再回来。
+        run: npm run verify:marks
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 
