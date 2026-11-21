@@ -24,11 +24,22 @@ export const ProgressStrip: FunctionComponent = () => {
 
   const known = current.percent >= 0;
   const percent = known ? Math.round(current.percent) : -1;
+  /*
+   * 两种单位分开渲染。
+   *
+   * 文件传输报字节（「12.3 MB / 48.0 MB」），批量操作报条数
+   * （「3 / 20」）。共用一条进度条是刻意的 —— 同一时刻只该有一件事在跑，
+   * 但把「第 3 个应用」格式化成「3 B」会让这个数字彻底失去意义。
+   */
+  const isCount = current.unit === 'count';
+  const format = (value: number): string =>
+    isCount ? `${Math.round(value)}` : formatBytes(value);
 
   return (
     <div
       class="progress-strip"
       data-known={known}
+      data-unit={isCount ? 'count' : 'bytes'}
       role="progressbar"
       aria-label={current.label}
       aria-valuemin={0}
@@ -36,8 +47,12 @@ export const ProgressStrip: FunctionComponent = () => {
       aria-valuenow={known ? percent : undefined}
       aria-valuetext={
         known
-          ? `${percent}%，${formatBytes(current.done)} / ${formatBytes(current.total)}`
-          : `已传输 ${formatBytes(current.done)}`
+          ? isCount
+            ? `${percent}%，第 ${Math.round(current.done)} / ${Math.round(current.total)} 个`
+            : `${percent}%，${formatBytes(current.done)} / ${formatBytes(current.total)}`
+          : isCount
+            ? `已处理 ${Math.round(current.done)} 个`
+            : `已传输 ${formatBytes(current.done)}`
       }
     >
       <span class="progress-strip__label" title={current.label}>
@@ -50,8 +65,10 @@ export const ProgressStrip: FunctionComponent = () => {
       )}
       <span class="progress-strip__value">
         {known
-          ? `${percent}% · ${formatBytes(current.done)} / ${formatBytes(current.total)}`
-          : `已传 ${formatBytes(current.done)}`}
+          ? `${percent}% · ${format(current.done)} / ${format(current.total)}${isCount ? ' 个' : ''}`
+          : isCount
+            ? `已处理 ${Math.round(current.done)} 个`
+            : `已传 ${formatBytes(current.done)}`}
       </span>
     </div>
   );

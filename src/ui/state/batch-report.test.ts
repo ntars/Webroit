@@ -17,6 +17,7 @@ import {
   markPredicate,
   pickFailures,
   pickSkipped,
+  pickUnknown,
   type BatchOutcome,
 } from '@/ui/state/batch-report';
 
@@ -185,6 +186,78 @@ describe('buildBatchReport：连接中断的剩余项', () => {
     const report = buildBatchReport(mixed(3, 0, 0), '卸载');
     expect(report.tone).toBe('error');
     expect(report.summary).toContain('成功 0 个');
+  });
+
+  /*
+   * 「结果未知」是第三种结局，必须与「未执行」分开。
+   *
+   * 这一组守的是数字与建议两件事：数字不能把已发出的那条算进「没执行」，
+   * 建议不能说「直接重跑」—— 不幂等的动作（清数据）重跑是有代价的。
+   */
+  describe('正在执行时被掐断的那条（结果未知）', () => {
+    /** 造一批：2 成功、1 结果未知、其余未执行 */
+    const withUnknown = (total: number): BatchOutcome[] =>
+      Array.from({ length: total }, (_, index) => {
+        if (index < 2) return { target: `com.ok.${index}`, ok: true, message: 'Success' };
+        if (index === 2) {
+          return {
+            target: 'com.unknown.2',
+            ok: false,
+            unknown: true,
+            message: '命令已发出但没有等到回应，这一条的结果未知',
+          };
+        }
+        return { target: `com.skip.${index}`, ok: false, skipped: true, message: '连接已中断' };
+      });
+
+    it('pickSkipped 不把结果未知算进未执行', () => {
+      const outcomes = withUnknown(6);
+      expect(pickSkipped(outcomes).map((item) => item.target)).toEqual([
+        'com.skip.3',
+        'com.skip.4',
+        'com.skip.5',
+      ]);
+      expect(pickUnknown(outcomes).map((item) => item.target)).toEqual(['com.unknown.2']);
+    });
+
+    it('摘要里的「没执行」只数真正没发出去的，不算已发出的那条', () => {
+      const report = buildBatchReport(withUnknown(6), '卸载');
+      // 6 条里 2 成功、1 结果未知、3 没执行 —— 说成 4 个就多算了一个
+      expect(report.summary).toContain('剩余 3 个没有执行');
+      expect(report.summary).not.toContain('剩余 4 个');
+      // 也不许把它并进「失败」——它既不是失败也没有被拒绝
+      expect(report.summary).not.toContain('失败 1 个');
+    });
+
+    it('摘要单独点名结果未知，并要用户先去设备确认', () => {
+      const report = buildBatchReport(withUnknown(6), '卸载');
+      expect(report.summary).toContain('另有 1 个命令已发出但没等到回应，结果未知');
+      expect(report.summary).toContain('确认');
+    });
+
+    it('终端明细里「结果未知」自成一行，与「未执行」分开', () => {
+      const report = buildBatchReport(withUnknown(6), '卸载');
+      const unknownLine = report.lines.find((line) => line.startsWith('[结果未知]'));
+      expect(unknownLine).toContain('com.unknown.2');
+      const skippedLine = report.lines.find((line) => line.startsWith('[未执行]'));
+      expect(skippedLine).not.toContain('com.unknown.2');
+    });
+
+    it('恰好停在最后一条：没有剩余项也要说结果未知，不能报成完成', () => {
+      const outcomes: BatchOutcome[] = [
+        { target: 'com.ok.0', ok: true, message: 'Success' },
+        {
+          target: 'com.unknown.1',
+          ok: false,
+          unknown: true,
+          message: '命令已发出但没有等到回应，这一条的结果未知',
+        },
+      ];
+      const report = buildBatchReport(outcomes, '清数据');
+      expect(report.tone).toBe('error');
+      expect(report.summary).not.toContain('完成');
+      expect(report.summary).toContain('结果未知');
+    });
   });
 });
 

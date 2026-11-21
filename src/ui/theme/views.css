@@ -463,10 +463,33 @@
 .apps__batch {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   background: var(--accent-subtle);
   border-bottom: 1px solid var(--border-subtle);
+}
+
+/*
+ * 停止键：批量期间唯一的出口。
+ *
+ * 视觉上要比三个批量动作更显眼一点 —— 用户点它是在「止损」，
+ * 眼睛在一排同等样式的按钮里找它不该花时间。用 danger 边框而不是实心填充：
+ * 实心红会读成「这是最危险的动作」，而它恰恰是最安全的那一个。
+ *
+ * 宽度也要给下限。全站那条 44px 规则只管 `min-height`，而「停止」两个字
+ * 在 13px 字号 + 左右各 8px 内边距下只有 42px —— 实测 42×44，
+ * 高度够、宽度差 2px。按钮越窄，误点到旁边「批量卸载」的概率越高，
+ * 而这两个键挨在一起、后果又完全相反。
+ */
+.apps__batch-stop {
+  border-color: var(--danger);
+  color: var(--danger);
+  min-width: 44px;
+}
+
+.apps__batch-stop:hover {
+  background: var(--danger-subtle);
 }
 
 .apps__batch-count {

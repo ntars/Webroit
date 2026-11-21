@@ -11,7 +11,7 @@
  */
 
 import { type FunctionComponent } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 
 import type { PackageEntry } from '@/services/app.service';
 import type { Tool } from '@/tools/registry';
@@ -23,7 +23,14 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
-import { indexOutcomes, markPredicate, type RowMark, type RowStatus } from '@/ui/state/batch-report';
+import {
+  indexOutcomes,
+  markPredicate,
+  ROW_STATUS_HINT,
+  ROW_STATUS_LABEL,
+  ROW_STATUS_TAG,
+  type RowMark,
+} from '@/ui/state/batch-report';
 import { MarksBar } from '@/ui/components/MarksBar';
 import { disableApp, disableApps, enableApp, enableApps, stopApp, uninstallApps } from '@/ui/state/mutations';
 
@@ -41,11 +48,7 @@ const ACTION_DONE: Record<'enable' | 'disable' | 'forceStop' | 'uninstall', stri
   uninstall: '已卸载',
 };
 
-/** 行级标记的展示文案，与 `RowStatus` 一一对应 */
-const MARK_LABEL: Record<RowStatus, string> = {
-  failed: '失败',
-  skipped: '未执行',
-};
+/** 行级标记的文案与样式统一放在 `state/batch-report`，两视图共用一份 */
 
 export const AppsView: FunctionComponent<Props> = ({ tools }) => {
   const current = useSignal(services);
@@ -56,6 +59,14 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  /**
+   * 当前批量的取消源。
+   *
+   * 与连接级 `shell.abort()` 严格分开：那个一响整条会话就废（拔线才该用），
+   * 用户只想停掉这一次批量。传进 `runMutation` 后会经 `runScoped()` 登记，
+   * 作用域内的每条命令都认它 —— 于是「停止」能真的让第 4 个之后一条都发不出去。
+   */
+  const batchAbort = useRef<AbortController | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   /*
    * 上一次操作里没成功的行。
@@ -189,13 +200,22 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
     if (!current || selected.size === 0 || busy) return;
     const names = [...selected];
     setBusy('batch');
+    /*
+     * 每次批量拿一把新的取消源。
+     *
+     * 复用同一个 controller 会让「点了停止之后再批量一次」立刻失败 ——
+     * 那个信号已经是 aborted 状态（T-017 记过同款坑：取消源不能跨操作复用）。
+     */
+    const controller = new AbortController();
+    batchAbort.current = controller;
     try {
+      const control = { signal: controller.signal };
       const outcome =
         action === 'enable'
-          ? await enableApps(current, names)
+          ? await enableApps(current, names, control)
           : action === 'disable'
-            ? await disableApps(current, names)
-            : await uninstallApps(current, names);
+            ? await disableApps(current, names, control)
+            : await uninstallApps(current, names, control);
       if (outcome.status === 'cancelled') return;
 
       /*
@@ -211,6 +231,8 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
           message: item.message,
           // 连接中途断了没跑的项要单独说，不能混成「失败」
           skipped: item.skipped,
+          // 正在跑的那条被掐断：命令已发出，结果未知，也不能混成「未执行」
+          unknown: item.unknown,
         })),
         ACTION_DONE[action].replace('已', ''),
       );
@@ -230,6 +252,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
         ok: item.success,
         message: item.message,
         skipped: item.skipped,
+        unknown: item.unknown,
       }));
       setMarks((prev) => indexOutcomes(normalized, prev));
       setEntries((prev) =>
@@ -244,9 +267,19 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
       setSelected(new Set());
       if (action === 'uninstall') await load();
     } catch (caught) {
+      /*
+       * 被自己按下的「停止」掐断，不是错误。
+       *
+       * 不特判的话，用户点停止会看到一条红色 toast 说「操作已停止」——
+       * 那是他自己要求的动作，弹红条等于在责怪用户。真正的结局
+       * 由上面的 `reportBatch` 说清（已完成几个、剩余标未执行）。
+       */
+      if ((caught as Error)?.name === 'AbortError') return;
       const explained = explainError(caught);
       toast('error', explained.reason);
     } finally {
+      // 只清自己那一把，避免把后一次批量的句柄抹掉
+      if (batchAbort.current === controller) batchAbort.current = null;
       setBusy(null);
     }
   };
@@ -337,7 +370,9 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
 
         {selected.size > 0 && (
           <div class="apps__batch">
-            <span class="apps__batch-count">已选 {selected.size} 个</span>
+            <span class="apps__batch-count">
+              {busy === 'batch' ? `正在处理 ${selected.size} 个…` : `已选 ${selected.size} 个`}
+            </span>
             <button
               type="button"
               class="btn btn--secondary btn--sm"
@@ -362,9 +397,24 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
             >
               批量卸载
             </button>
+            {/*
+              停止：批量期间唯一的出口。
+              没有它，勾错 200 个卸载之后用户只能刷新页面 ——
+              代价是丢掉终端输出、连接会话与选中状态。
+            */}
+            {busy === 'batch' && (
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm apps__batch-stop"
+                onClick={() => batchAbort.current?.abort(new Error('用户已取消'))}
+              >
+                停止
+              </button>
+            )}
             <button
               type="button"
               class="btn btn--ghost btn--sm"
+              disabled={busy !== null}
               onClick={() => setSelected(new Set())}
             >
               取消选择
@@ -458,10 +508,10 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
                         {mark ? (
                           <>
                             <span
-                              class={mark.status === 'skipped' ? 'tag tag--neutral' : 'tag tag--danger'}
-                              title={mark.message || '连接中断，这条命令没有发出去'}
+                              class={ROW_STATUS_TAG[mark.status]}
+                              title={mark.message || ROW_STATUS_HINT[mark.status]}
                             >
-                              {MARK_LABEL[mark.status]}
+                              {ROW_STATUS_LABEL[mark.status]}
                             </span>
                             {/*
                               * 原状态仍要显示：失败意味着「没改成」，用户得知道

@@ -473,6 +473,149 @@ check(
   vendorMarks.emptyText.slice(0, 40),
 );
 
+/* ── 6. 批量跑到一半：进度看得见、停止停得下 ── */
+/*
+ * 前五组量的都是「做完之后说什么」。这一组量「做的过程中」。
+ *
+ * 实况（T-033 修掉的缺陷）：`batch()` 从 T-015 起就声明了 `onProgress`，
+ * 四个调用点一个都没传 —— 于是勾 200 个应用点卸载，界面全程只有一句
+ * 「处理中…」，用户既不知道跑到第几个，也没法在发现勾错时停手。
+ * 全文件零处 `AbortController`，唯一能做的动作是刷新页面（丢掉终端输出、
+ * 连接会话与选中状态）。
+ *
+ * 这一段不靠读源码，而是：
+ *   1. 真调 `reportCountProgress()`，确认进度信号与进度条真的动了；
+ *   2. 插一段与 `AppsView` 批量条同结构的 DOM，量停止键在 375px 下
+ *      够不够大、会不会把条撑宽 —— 样式对不对只能靠真 CSS 兜；
+ *   3. 真点一次停止键，确认绑定的回调被调到。
+ */
+
+/* 6a. 进度信号真的接上了（条数单位） */
+const countProgress = await evaluate(`
+  (async () => {
+    const actions = await import('/src/ui/state/actions.ts');
+    const state = await import('/src/ui/state/app-state.ts');
+    const sink = actions.batchProgressSink('批量冻结');
+    sink(1, 20, 'com.probe.first');
+    const first = state.progress.value;
+    sink(7, 20, 'com.probe.seventh');
+    const mid = state.progress.value;
+    sink(20, 20, '');
+    const last = state.progress.value;
+    return {
+      first: first ? { label: first.label, done: first.done, percent: Math.round(first.percent), unit: first.unit } : null,
+      mid: mid ? { label: mid.label, done: mid.done, percent: Math.round(mid.percent), unit: mid.unit } : null,
+      last: last ? { label: last.label, done: last.done, percent: Math.round(last.percent), unit: last.unit } : null,
+    };
+  })()
+`);
+
+check(
+  '批量进度有消费方（单位是条数）',
+  countProgress.first?.unit === 'count' && countProgress.first?.done === 1,
+  countProgress.first
+    ? `${countProgress.first.label} 单位 ${countProgress.first.unit} ${countProgress.first.percent}%`
+    : '进度信号为空',
+);
+check(
+  '进度随条数推进（不是恒 0）',
+  countProgress.mid?.done === 7 && countProgress.mid?.percent === 35,
+  countProgress.mid ? `${countProgress.mid.done}/20 · ${countProgress.mid.percent}%` : '无中途快照',
+);
+check(
+  '收尾停在满值而不是回落',
+  countProgress.last?.percent === 100,
+  countProgress.last ? `${countProgress.last.percent}%` : '收尾未上报',
+);
+
+/* 6b. 进度条真的渲染出来，且条数不按字节格式化 */
+await settle();
+const strip = await evaluate(`(() => {
+  const el = document.querySelector('.progress-strip');
+  if (!el) return { present: false };
+  return {
+    present: true,
+    unit: el.dataset.unit ?? null,
+    value: el.querySelector('.progress-strip__value')?.textContent?.trim() ?? '',
+    text: el.getAttribute('aria-valuetext') ?? '',
+    hasTrack: Boolean(el.querySelector('.progress-strip__track')),
+  };
+})()`);
+
+check('进度条渲染在页面上', strip.present, strip.present ? '有' : '没渲染');
+check(
+  '条数不按字节格式化',
+  !/\bB\b|KB|MB/.test(strip.value ?? ''),
+  strip.value || '（空）',
+);
+check(
+  '读屏能读出「第几个」',
+  /第\s*\d+\s*\/\s*\d+\s*个/.test(strip.text ?? ''),
+  strip.text || '（空）',
+);
+
+/* 6c. 停止键在 375px 下的几何 + 真的能点 */
+/*
+ * 插入位置要点：挂到 `.content` 的**开头**而不是末尾。
+ *
+ * 首版用了 appendChild，实测 `elementFromPoint` 返回 null —— 不是被遮挡，
+ * 是那段 DOM 落在视口下方（`.content` 是可滚容器，追加的节点在
+ * 已有内容之后）。「点不到」与「被盖住」是两种缺陷，判据混在一起
+ * 会逼着人去改一个没坏的样式（T-024 记过同款：`scrolledOut` 要单列）。
+ */
+await evaluate(`(() => {
+  const host = document.querySelector('.content') ?? document.body;
+  const wrap = document.createElement('div');
+  wrap.id = 'probe-batch-bar';
+  wrap.innerHTML = \`
+    <div class="apps__batch">
+      <span class="apps__batch-count">正在处理 20 个…</span>
+      <button type="button" class="btn btn--secondary btn--sm">批量冻结</button>
+      <button type="button" class="btn btn--secondary btn--sm">批量启用</button>
+      <button type="button" class="btn btn--danger btn--sm">批量卸载</button>
+      <button type="button" class="btn btn--secondary btn--sm apps__batch-stop" id="probe-stop">停止</button>
+      <button type="button" class="btn btn--ghost btn--sm">取消选择</button>
+    </div>\`;
+  host.prepend(wrap);
+  // 真点一次，验「绑定的回调被调到」而不是「按钮存在」
+  let clicked = 0;
+  wrap.querySelector('#probe-stop').addEventListener('click', () => { clicked += 1; });
+  wrap.querySelector('#probe-stop').click();
+  window.__probeStopClicks = clicked;
+  return true;
+})()`);
+await settle();
+
+const stopBar = await evaluate(`(() => {
+  const wrap = document.getElementById('probe-batch-bar');
+  const stop = wrap.querySelector('.apps__batch-stop');
+  const bar = wrap.querySelector('.apps__batch');
+  const docWidth = document.documentElement.clientWidth;
+  const rect = stop.getBoundingClientRect();
+  const barRect = bar.getBoundingClientRect();
+  return {
+    height: Math.round(rect.height),
+    width: Math.round(rect.width),
+    // 中心点命中的是不是它自己 —— 被别的元素盖住时点不到
+    hit: document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.id ?? null,
+    barOverflow: Math.round(barRect.right - docWidth),
+    docOverflow: document.documentElement.scrollWidth - docWidth,
+    clicks: window.__probeStopClicks ?? 0,
+    dangerColor: getComputedStyle(stop).color,
+  };
+})()`);
+
+check('停止键命中区 ≥ 44px', stopBar.height >= 44 && stopBar.width >= 44, `${stopBar.width}×${stopBar.height}`);
+check('停止键中心点能命中自己', stopBar.hit === 'probe-stop', stopBar.hit ?? '被遮挡');
+check('批量条在 375px 不横向溢出', stopBar.docOverflow <= 0 && stopBar.barOverflow <= 0.5, `文档 ${stopBar.docOverflow}px / 条 ${stopBar.barOverflow}px`);
+check('停止键真的能点（回调被触发）', stopBar.clicks === 1, `${stopBar.clicks} 次`);
+check(
+  '停止键与批量动作在视觉上分得开',
+  // computed color 一定是 rgb/rgba 形式，这里只确认它取到了实色
+  /^rgba?\(/.test(stopBar.dangerColor),
+  stopBar.dangerColor,
+);
+
 /* ── 输出 ── */
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);

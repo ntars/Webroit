@@ -32,6 +32,14 @@ export interface BatchOutcome {
    * 混成一类，提示条就会把人往错误的方向指。
    */
   skipped?: boolean;
+  /**
+   * 命令已发出，但没等到回应就停下了 —— 结果未知。
+   *
+   * 第三种结局，不能并进上面两种：`skipped` 是「命令没发出去」，重试安全；
+   * 这一条**已经发到设备**，`clearData` 这类动作重试会清掉中断后新产生的
+   * 数据。摘要必须单独点出这个数，否则用户会按「没执行」去重试。
+   */
+  unknown?: boolean;
 }
 
 /**
@@ -63,7 +71,16 @@ export function pickFailures(outcomes: readonly BatchOutcome[]): BatchOutcome[] 
  * 说成「失败 26 个」会让人去排查 26 个包，而真正该做的是插回数据线重来。
  */
 export function pickSkipped(outcomes: readonly BatchOutcome[]): BatchOutcome[] {
-  return outcomes.filter((item) => item.skipped === true);
+  return outcomes.filter((item) => item.skipped === true && item.unknown !== true);
+}
+
+/**
+ * 取「发出去了但结果未知」的项。
+ *
+ * 只有一条（正在执行时被掐断的那条），但它决定用户能不能放心重试。
+ */
+export function pickUnknown(outcomes: readonly BatchOutcome[]): BatchOutcome[] {
+  return outcomes.filter((item) => item.unknown === true);
 }
 
 /** 成功条数 */
@@ -103,10 +120,38 @@ export function buildBatchReport(
   const total = outcomes.length;
   const ok = countOk(outcomes);
   const skipped = pickSkipped(outcomes).length;
-  const failures = pickFailures(outcomes).filter((item) => item.skipped !== true);
+  const unknown = pickUnknown(outcomes).length;
+  const failures = pickFailures(outcomes).filter(
+    (item) => item.skipped !== true && item.unknown !== true,
+  );
 
-  if (failures.length === 0 && skipped === 0) {
+  if (failures.length === 0 && skipped === 0 && unknown === 0) {
     return { tone: 'success', summary: `${total} 个${actionLabel}完成`, lines: [] };
+  }
+
+  /*
+   * 只有「结果未知」一条（停止恰好落在最后一条）。
+   *
+   * 这时没有剩余项可标「未执行」，但也不能报成成功 —— 那一条到底改没改，
+   * 我们不知道。单独成一支，避免掉进下面那句「失败 0 个」。
+   */
+  if (skipped === 0 && unknown > 0) {
+    const head =
+      failures.length > 0
+        ? `${total} 个${actionLabel}：成功 ${ok} 个，失败 ${failures.length} 个。`
+        : `${total} 个${actionLabel}：成功 ${ok} 个。`;
+    const summary =
+      `${head}另有 ${unknown} 个命令已发出但没等到回应，结果未知，` +
+      `请先到设备上确认，再决定要不要重试。`;
+    const lines = [
+      ...pickUnknown(outcomes).map(
+        (item) => `[结果未知] ${item.target}：${cleanMessage(item.message)}`,
+      ),
+      ...failures
+        .slice(0, MAX_LISTED_FAILURES)
+        .map((item) => `[失败] ${item.target}：${cleanMessage(item.message)}`),
+    ];
+    return { tone: 'error', summary, lines };
   }
 
   /*
@@ -117,8 +162,19 @@ export function buildBatchReport(
     const done = failures.length > 0
       ? `${total} 个${actionLabel}：成功 ${ok} 个，失败 ${failures.length} 个`
       : `${total} 个${actionLabel}：成功 ${ok} 个`;
+    /*
+     * 「结果未知」那一条要在摘要里单独说，并给出与「未执行」不同的处置建议。
+     *
+     * 两种情况的下一步正好相反：没执行的可以放心重跑，已发出的不能 ——
+     * `clearData` 重跑会清掉中断之后新产生的数据。用一句话同时覆盖两者，
+     * 等于把风险留给用户去猜。所以这一句单独插在前面，剩下的照原口径说。
+     */
+    const unknownNote =
+      unknown > 0
+        ? `另有 ${unknown} 个命令已发出但没等到回应，结果未知，请先到设备上确认，再决定要不要重试。`
+        : '';
     const summary =
-      `${done}，中途连接中断，剩余 ${skipped} 个没有执行。` +
+      `${done}，中途连接中断，剩余 ${skipped} 个没有执行。${unknownNote}` +
       `重新插拔数据线并连接后，对这 ${skipped} 个再执行一次即可；已完成的部分不会重复生效。`;
     const names = pickSkipped(outcomes)
       .slice(0, MAX_LISTED_FAILURES)
@@ -127,6 +183,9 @@ export function buildBatchReport(
     const more = skipped > MAX_LISTED_FAILURES ? ` 等（共 ${skipped} 个）` : '';
     const lines = [
       `[未执行] 连接中断，以下 ${skipped} 个没有发出命令：${names}${more}`,
+      ...pickUnknown(outcomes).map(
+        (item) => `[结果未知] ${item.target}：${cleanMessage(item.message)}`,
+      ),
       ...failures
         .slice(0, MAX_LISTED_FAILURES)
         .map((item) => `[失败] ${item.target}：${cleanMessage(item.message)}`),
@@ -170,7 +229,40 @@ export function buildBatchReport(
  * 只有「没成功」才需要标记：成功项的状态列为「运行中 / 已冻结」本身就说明了一切，
  * 再挂一个绿色标签是噪音。所以这里是 `failed | skipped`，没有 `ok`。
  */
-export type RowStatus = 'failed' | 'skipped';
+export type RowStatus = 'failed' | 'skipped' | 'unknown';
+
+/**
+ * 行级标记的展示文案与样式类。
+ *
+ * 收在这里而不是各视图各写一份：两处视图（应用列表、品牌专区）都要渲染
+ * 同一个标记，而这两个字段必须同步 —— 文案说「未执行」却配了红色 danger，
+ * 读者收到的信号是矛盾的。之前两视图中各自内联，新增一种状态就得改两处，
+ * 漏一处 typecheck 才发现（`unknown` 进来时正好漏了两处）。
+ */
+export const ROW_STATUS_LABEL: Record<RowStatus, string> = {
+  failed: '失败',
+  skipped: '未执行',
+  unknown: '结果未知',
+};
+
+/** 行级标记的样式类：失败红、未知黄（要人去确认）、未执行灰（可放心重跑） */
+export const ROW_STATUS_TAG: Record<RowStatus, string> = {
+  failed: 'tag tag--danger',
+  skipped: 'tag tag--neutral',
+  unknown: 'tag tag--warning',
+};
+
+/**
+ * 标记的悬停说明。
+ *
+ * 三态的解释完全不同，不能共用一句「连接中断，这条命令没有发出去」——
+ * 那句话对 `unknown` 是错的（命令确实发出去了）。
+ */
+export const ROW_STATUS_HINT: Record<RowStatus, string> = {
+  failed: '设备拒绝了这条命令，原因见「命令输出」',
+  skipped: '连接中断，这条命令没有发出去',
+  unknown: '命令已发出但没等到回应，先到设备上确认结果',
+};
 
 /** 列表里某一行的标记：状态 + 设备原文 */
 export interface RowMark {
@@ -206,9 +298,14 @@ export function indexOutcomes(
       continue;
     }
     marks.set(item.target, {
-      // `skipped` 优先：一条既没发出去又被标成 false 的记录，原因在断线而不在设备
-      status: item.skipped === true ? 'skipped' : 'failed',
-      message: item.skipped === true ? '' : item.message,
+      /*
+       * 三态各有各的下一步：`unknown` 要用户先去设备上看一眼，
+       * `skipped` 可以直接重跑，`failed` 要查原因。合并任何两态，
+       * 都会把其中一类用户引到错的方向。
+       */
+      status:
+        item.unknown === true ? 'unknown' : item.skipped === true ? 'skipped' : 'failed',
+      message: item.skipped === true || item.unknown === true ? '' : item.message,
     });
   }
   return marks;

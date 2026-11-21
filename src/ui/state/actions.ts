@@ -17,7 +17,13 @@
 
 import type { ShellContext } from '@/core/shell';
 import { audited } from '@/core/audit';
-import { preferences, pushOutput, toast } from '@/ui/state/app-state';
+import {
+  finishProgress,
+  preferences,
+  pushOutput,
+  reportCountProgress,
+  toast,
+} from '@/ui/state/app-state';
 import { buildBatchReport, type BatchOutcome } from '@/ui/state/batch-report';
 import { askConfirm, CONFIRM_WORD, gateFor, type ConfirmRequest } from '@/ui/state/confirm';
 
@@ -42,6 +48,19 @@ export interface MutationMeta {
   confirm: Omit<ConfirmRequest, 'word'>;
 }
 
+/** 执行变更时的可选控制 */
+export interface MutationOptions {
+  /**
+   * 操作级取消信号。
+   *
+   * 与连接级 `shell.abort()` 严格分开：那个一响整条会话就废（拔线才该用），
+   * 这里只是「这一次我不想让它跑完」。传进来之后 `runMutation` 会用
+   * `shell.runScoped()` 登记，作用域内发出的命令自动认它 ——
+   * 于是批量跑到一半点「停止」能真的停下来，而不是等每条命令自己返回。
+   */
+  signal?: AbortSignal;
+}
+
 /** 执行结果：取消与成功分开，调用方据此决定要不要报成功 */
 export type MutationOutcome<T> = { status: 'ok'; value: T } | { status: 'cancelled' };
 
@@ -53,11 +72,19 @@ export type MutationOutcome<T> = { status: 'ok'; value: T } | { status: 'cancell
  *
  * 失败时不吞异常：`audited` 已经把失败写进审计，异常继续抛给调用方，
  * 由视图层用 `explainError` 翻成「原因 + 下一步」。
+ *
+ * 三种结局而不是两种：
+ * - `cancelled`   —— 用户在确认弹层里点了取消，什么都没做；
+ * - 正常返回      —— 跑完了（可能是部分失败，结果数组里带明细）；
+ * - 抛 `AbortError` —— 跑到一半被 `signal` 中止。**不转成 cancelled**：
+ *   取消发生在执行前，中止发生在执行中，前者设备毫发无损、后者可能已经改了几个。
+ *   合并会让「改了一半」看起来像「什么都没做」。
  */
 export async function runMutation<T>(
   ctx: MutationContext,
   meta: MutationMeta,
   run: () => Promise<T>,
+  options: MutationOptions = {},
 ): Promise<MutationOutcome<T>> {
   const gate = gateFor(meta.risk, preferences.value.confirmDangerous);
 
@@ -71,18 +98,32 @@ export async function runMutation<T>(
   }
 
   const mark = ctx.shell.commandMark();
-  const value = await audited(
-    {
-      module: meta.module,
-      action: meta.action,
-      label: meta.label,
-      serial: ctx.serial,
-      commands: () => ctx.shell.commandsSince(mark),
-    },
-    run,
-  );
+  const runAudited = () =>
+    audited(
+      {
+        module: meta.module,
+        action: meta.action,
+        label: meta.label,
+        serial: ctx.serial,
+        commands: () => ctx.shell.commandsSince(mark),
+      },
+      run,
+    );
+
+  /*
+   * 有信号就走操作级作用域。
+   *
+   * 不走的话，`signal` 只能传到 `run()` 的入参里 —— 而 8 个变更动作
+   * 全都写 `() => services.apps.batch(...)`，没有一个是收 signal 的。
+   * `runScoped()` 在出口登记一次，作用域内的命令自动组合，于是
+   * 「这个信号」对所有服务方法都成立。
+   */
+  const value = options.signal
+    ? await ctx.shell.runScoped(options.signal, runAudited)
+    : await runAudited();
   return { status: 'ok', value };
 }
+
 
 /**
  * 批量操作的结果播报。
@@ -103,3 +144,28 @@ export function reportBatch(results: readonly BatchOutcome[], actionLabel: strin
   // —— 否则 20 条包名会挤进同一个 DOM 节点，视觉上连成一片读不出来
   for (const line of report.lines) pushOutput('stderr', line, { merge: false });
 }
+
+/**
+ * 批量进度接上全站进度条。
+ *
+ * 为什么不直接把 `onProgress` 原样交给视图自己 setState：
+ * 全站已经有一条进度通路（`progress` 信号 + `ProgressStrip`，T-012 建的），
+ * 传输文件走的就是它。批量另起一套的话，同一时刻会出现两条进度条 ——
+ * 用户得判断哪条才是当前这件事。
+ *
+ * 单位必须按「条数」报：批量说的是「第 3 / 共 20 个应用」，
+ * 按字节格式化会渲染成「3 B」，那个数字比不显示更容易让人误解。
+ */
+export function batchProgressSink(
+  actionLabel: string,
+): (done: number, total: number, current: string) => void {
+  return (done, total, current) => {
+    // 收尾时服务层补一次 (total, total, '')，那一刻交终值而不是再报中途进度
+    if (done >= total && !current) {
+      finishProgress(`${actionLabel} ${total}/${total}`, total, total);
+      return;
+    }
+    reportCountProgress(`${actionLabel} ${done}/${total}`, done, total);
+  };
+}
+

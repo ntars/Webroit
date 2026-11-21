@@ -19,10 +19,23 @@
 import type { Services } from '@/services/index';
 import type { VendorBatchResult } from '@/services/vendor.service';
 import type { BatchResult } from '@/services/app.service';
-import { runMutation, type MutationOutcome } from '@/ui/state/actions';
+import { batchProgressSink, runMutation, type MutationOutcome } from '@/ui/state/actions';
 
 /** 变更动作的执行结果：取消与完成分开，调用方据此决定要不要报成功 */
 export type Outcome<T> = MutationOutcome<T>;
+
+/**
+ * 批量动作的控制参数。
+ *
+ * 两个都要：`signal` 让「停止」能真的停下，`onProgress` 让用户看得见
+ * 「第几个 / 共几个」。少任何一个，批量就退回「一句处理中…」的沉默状态。
+ */
+export interface BatchControl {
+  /** 操作级取消信号，由视图的 AbortController 提供 */
+  signal?: AbortSignal;
+  /** 进度回调；视图传进来之后自动接上全站进度条 */
+  onProgress?: (done: number, total: number, current: string) => void;
+}
 
 /** 从服务集合里取审计所需的上下文 */
 function ctxOf(services: Services) {
@@ -86,7 +99,12 @@ export function stopApp(services: Services, name: string): Promise<Outcome<strin
 /* ─────────────── 批量应用 ─────────────── */
 
 /** 批量冻结。风险 2，目标清单进确认弹层。 */
-export function disableApps(services: Services, names: string[]): Promise<Outcome<BatchResult[]>> {
+export function disableApps(
+  services: Services,
+  names: string[],
+  control: BatchControl = {},
+): Promise<Outcome<BatchResult[]>> {
+  const progress = control.onProgress ?? batchProgressSink(`批量冻结`);
   return runMutation(
     ctxOf(services),
     {
@@ -101,12 +119,18 @@ export function disableApps(services: Services, names: string[]): Promise<Outcom
         confirmLabel: '冻结',
       },
     },
-    () => services.apps.batch(names, 'disable'),
+    () => services.apps.batch(names, 'disable', progress, control.signal),
+    { signal: control.signal },
   );
 }
 
 /** 批量启用。可逆，不问。 */
-export function enableApps(services: Services, names: string[]): Promise<Outcome<BatchResult[]>> {
+export function enableApps(
+  services: Services,
+  names: string[],
+  control: BatchControl = {},
+): Promise<Outcome<BatchResult[]>> {
+  const progress = control.onProgress ?? batchProgressSink(`批量启用`);
   return runMutation(
     ctxOf(services),
     {
@@ -116,7 +140,8 @@ export function enableApps(services: Services, names: string[]): Promise<Outcome
       risk: 1,
       confirm: { title: `批量启用 ${names.length} 个应用`, reason: '', confirmLabel: '启用' },
     },
-    () => services.apps.batch(names, 'enable'),
+    () => services.apps.batch(names, 'enable', progress, control.signal),
+    { signal: control.signal },
   );
 }
 
@@ -126,7 +151,12 @@ export function enableApps(services: Services, names: string[]): Promise<Outcome
  * 这是本轮修掉的那个缺陷：它以前是视图里一行
  * `onClick={() => void batch('uninstall')}`，点一下就把勾选的应用全卸了。
  */
-export function uninstallApps(services: Services, names: string[]): Promise<Outcome<BatchResult[]>> {
+export function uninstallApps(
+  services: Services,
+  names: string[],
+  control: BatchControl = {},
+): Promise<Outcome<BatchResult[]>> {
+  const progress = control.onProgress ?? batchProgressSink(`批量卸载`);
   return runMutation(
     ctxOf(services),
     {
@@ -142,7 +172,8 @@ export function uninstallApps(services: Services, names: string[]): Promise<Outc
         confirmLabel: '卸载',
       },
     },
-    () => services.apps.batch(names, 'uninstall'),
+    () => services.apps.batch(names, 'uninstall', progress, control.signal),
+    { signal: control.signal },
   );
 }
 
@@ -156,7 +187,9 @@ export function uninstallApps(services: Services, names: string[]): Promise<Outc
 export function disableVendor(
   services: Services,
   packages: string[],
+  control: BatchControl = {},
 ): Promise<Outcome<VendorBatchResult[]>> {
+  const progress = control.onProgress ?? batchProgressSink(`停用组件`);
   return runMutation(
     ctxOf(services),
     {
@@ -171,7 +204,8 @@ export function disableVendor(
         confirmLabel: '停用',
       },
     },
-    () => services.vendorService.disable(packages),
+    () => services.vendorService.disable(packages, progress, control.signal),
+    { signal: control.signal },
   );
 }
 
@@ -179,7 +213,9 @@ export function disableVendor(
 export function enableVendor(
   services: Services,
   packages: string[],
+  control: BatchControl = {},
 ): Promise<Outcome<VendorBatchResult[]>> {
+  const progress = control.onProgress ?? batchProgressSink(`恢复组件`);
   return runMutation(
     ctxOf(services),
     {
@@ -189,6 +225,7 @@ export function enableVendor(
       risk: 1,
       confirm: { title: `恢复 ${packages.length} 个系统组件`, reason: '', confirmLabel: '恢复' },
     },
-    () => services.vendorService.enable(packages),
+    () => services.vendorService.enable(packages, progress, control.signal),
+    { signal: control.signal },
   );
 }
