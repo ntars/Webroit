@@ -17,10 +17,11 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { createProfile, teardown } from './lib/temp-profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -64,7 +65,7 @@ await new Promise((r) => setTimeout(r, 800));
  * `SingletonLock`，下一次启动直接被判成「已有实例在跑」并秒退，
  * 表现为「Chrome 启动超时」—— 而真正的原因是上一轮的残留。
  */
-const PROFILE = mkdtempSync(join(tmpdir(), 'probe-focus-'));
+const PROFILE = createProfile('probe-focus');
 const child = spawn(
   CHROME,
   [
@@ -363,8 +364,13 @@ if (guideShown) {
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
 
+/*
+ * 收尾顺序：先关 CDP、再停子进程、等它真的退、最后删目录。
+ *
+ * 原实现在这里直接 `rmSync()`，没有 try —— Chrome 还在释放文件句柄时
+ * `rmdir` 会拿到 ENOTEMPTY，异常冒到顶层把「16 项全过」改写成了退出码 1。
+ * 实测三次里两次如此。退出码是判据的结论，不该被磁盘状态篡改。
+ */
 browser.close();
-child.kill();
-vite.kill();
-rmSync(PROFILE, { recursive: true, force: true });
+await teardown({ children: [child, vite], profiles: [PROFILE] });
 process.exit(failed.length === 0 ? 0 : 1);

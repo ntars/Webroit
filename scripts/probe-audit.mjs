@@ -17,10 +17,11 @@
  */
 
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { createProfile, teardown } from './lib/temp-profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -57,7 +58,7 @@ await new Promise((resolve, reject) => {
 });
 await new Promise((r) => setTimeout(r, 800));
 
-const PROFILE = mkdtempSync(join(tmpdir(), 'probe-audit-'));
+const PROFILE = createProfile('probe-audit');
 const child = spawn(
   CHROME,
   [
@@ -317,13 +318,7 @@ if (nativeDialogBlocked) {
   const failedBlocked = results.filter((r) => !r.ok);
   console.log(`\n${results.length} 项，通过 ${results.length - failedBlocked.length}，失败 ${failedBlocked.length}`);
   browser.close();
-  child.kill();
-  vite.kill();
-  try {
-    rmSync(PROFILE, { recursive: true, force: true });
-  } catch {
-    // 清理失败无关结论
-  }
+  await teardown({ children: [child, vite], profiles: [PROFILE] });
   process.exit(1);
 }
 
@@ -564,11 +559,5 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
 
 browser.close();
-child.kill();
-vite.kill();
-try {
-  rmSync(PROFILE, { recursive: true, force: true });
-} catch {
-  // 清理失败无关结论
-}
+await teardown({ children: [child, vite], profiles: [PROFILE] });
 process.exit(failed.length === 0 ? 0 : 1);

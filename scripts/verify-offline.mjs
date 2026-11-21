@@ -38,6 +38,8 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createProfile, teardown } from './lib/temp-profile.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const JSON_OUT = process.argv.includes('--json');
@@ -101,8 +103,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ─────────────── Chrome 会话 ─────────────── */
 
-/** 整个校验共用同一个 user-data-dir，这样 SW 注册与缓存在两次启动间延续 */
-const PROFILE = `/tmp/webroit-offline-${process.pid}`;
+/**
+ * 整个校验共用同一个 user-data-dir，这样 SW 注册与缓存在两次启动间延续。
+ *
+ * 路径交给 `createProfile()` 生成唯一名字：原来写的是 `/tmp/webroit-offline-${pid}`，
+ * 每跑一轮就多一份约 11 MB 的目录，从不回收。
+ */
+const PROFILE = createProfile('offline');
 
 /**
  * 起一个 Chrome 并连上 CDP。
@@ -384,7 +391,10 @@ try {
 } catch (error) {
   threw = error instanceof Error ? error.message : String(error);
 } finally {
-  if (server) await cleanup();
+  if (server) {
+    await cleanup();
+    await teardown({ profiles: [PROFILE] });
+  }
 }
 
 if (threw) {

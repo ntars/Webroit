@@ -20,9 +20,9 @@
 
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+
+import { createProfile, teardown } from './lib/temp-profile.mjs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -65,7 +65,7 @@ await new Promise((r) => setTimeout(r, 800));
  * profile 目录用 mkdtemp：固定名字的目录在异常退出后留 SingletonLock，
  * 下一轮表现为「启动超时」，而真因是残留（T-022 记过这一条）。
  */
-const profileDir = mkdtempSync(join(tmpdir(), 'probe-hydrate-'));
+const profileDir = createProfile('probe-hydrate');
 const child = spawn(
   CHROME,
   [
@@ -332,6 +332,5 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
 
 browser.close();
-child.kill();
-vite.kill();
+await teardown({ children: [child, vite], profiles: [profileDir] });
 process.exit(failed.length === 0 ? 0 : 1);

@@ -31,6 +31,8 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createProfile, teardown } from './lib/temp-profile.mjs';
+
 import {
   ALL_VARS,
   blend,
@@ -108,6 +110,11 @@ if (!CHROME) {
 
 /** 取一个分区的计算样式快照 */
 async function inspect(theme) {
+  /*
+   * 每套主题一个 profile。原来拼的是 `Math.random()`，唯一性有了、
+   * 回收没有 —— 跑一次留两份（深色 / 浅色各约 4.6 MB）。
+   */
+  const profileDir = createProfile(`theme-${theme}`);
   const child = spawn(
     CHROME,
     [
@@ -116,7 +123,7 @@ async function inspect(theme) {
       '--no-sandbox',
       '--remote-debugging-port=0',
       '--window-size=1440,960',
-      `--user-data-dir=/tmp/chrome-theme-check-${Math.random().toString(36).slice(2)}`,
+      `--user-data-dir=${profileDir}`,
       `http://127.0.0.1:${port}/__seed?theme=${theme}`,
     ],
     { stdio: ['ignore', 'ignore', 'pipe'] },
@@ -178,7 +185,7 @@ async function inspect(theme) {
 
   const { result } = await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sid);
   ws.close();
-  child.kill();
+  await teardown({ children: [child], profiles: [profileDir] });
   return result.result.value;
 }
 

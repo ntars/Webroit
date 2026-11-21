@@ -22,6 +22,8 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createProfile, teardown } from './lib/temp-profile.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const CHROME_CANDIDATES = [
@@ -58,6 +60,7 @@ await new Promise((resolve, reject) => {
 await new Promise((r) => setTimeout(r, 800));
 
 /* ── 起 Chrome ── */
+const PROFILE = createProfile('probe-cancel');
 const child = spawn(
   CHROME,
   [
@@ -65,7 +68,7 @@ const child = spawn(
     '--remote-debugging-port=0',
     '--no-first-run',
     '--no-default-browser-check',
-    '--user-data-dir=/tmp/probe-cancel-profile',
+    '--user-data-dir=' + PROFILE,
   ],
   { stdio: ['ignore', 'ignore', 'pipe'] },
 );
@@ -485,6 +488,5 @@ const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length} 项，通过 ${results.length - failed.length}，失败 ${failed.length}`);
 
 browser.close();
-child.kill('SIGTERM');
-vite.kill('SIGTERM');
+await teardown({ children: [child, vite], profiles: [PROFILE] });
 process.exit(failed.length === 0 ? 0 : 1);

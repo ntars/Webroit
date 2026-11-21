@@ -30,7 +30,8 @@
     "verify:hydrate": "node scripts/probe-hydrate.mjs",
     "verify:term": "node scripts/probe-term-cancel.mjs",
     "verify:entrypoints": "node scripts/verify-entrypoints.mjs",
-    "verify:ci": "node scripts/verify-ci-coverage.mjs"
+    "verify:ci": "node scripts/verify-ci-coverage.mjs",
+    "verify:temp": "node scripts/verify-temp-cleanup.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",
