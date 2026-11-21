@@ -40,6 +40,7 @@ import { ProgressStrip } from '@/ui/components/ProgressStrip';
 import { ErrorBoundary } from '@/ui/components/ErrorBoundary';
 import { ConfirmSheet } from '@/ui/components/ConfirmSheet';
 import { useFocusTrap } from '@/ui/hooks/use-focus-trap';
+import { useScrollHint } from '@/ui/hooks/use-scroll-hint';
 import { useUnsavedGuard } from '@/ui/hooks/use-unsaved-guard';
 import { busyHint, isBusy } from '@/ui/state/busy';
 import { askConfirm } from '@/ui/state/confirm';
@@ -285,6 +286,16 @@ export const App: FunctionComponent = () => {
     : visibleModules(PREVIEW_CAPABILITIES, true);
 
   /*
+   * 「下面还有」提示。
+   *
+   * 挂在 `modules.length` 上是因为它还兼作内容版本号：连上设备后品牌分区
+   * 会多出几项，容器高度没变、用户也没滚，靠 scroll / resize 两个事件
+   * 一个都收不到 —— 而这时底部恰恰从「装得下」变成了「装不下」。
+   */
+  const navRef = useRef<HTMLElement>(null);
+  const moreBelow = useScrollHint(navRef, modules.length);
+
+  /*
    * 应急页完全独立渲染，不套侧边栏与外框 ——
    * 界面被撑大时，任何外层布局都可能把按钮挤出可视区。
    *
@@ -329,24 +340,31 @@ export const App: FunctionComponent = () => {
           </div>
         </div>
 
-        <nav class="sidebar__nav" aria-label="功能分区">
-          {modules.map((module) => (
-            <button
-              key={module.id}
-              type="button"
-              class="nav-item"
-              data-active={module.id === currentModule}
-              data-preview={!connected}
-              onClick={() => switchModule(module.id as ModuleId)}
-              title={module.description}
-            >
-              <span class="nav-item__icon">
-                <Icon path={module.icon} />
-              </span>
-              <span class="nav-item__text">{module.title}</span>
-            </button>
-          ))}
-        </nav>
+        {/*
+          导航列表外面这层只负责一件事：在矮窗口装不下九个分区时，
+          告诉用户「下面还有」。外层不滚、内层滚，提示才能钉在可视区底边
+          （详见 layout.css 的 `.sidebar__navwrap`）。
+        */}
+        <div class="sidebar__navwrap" data-more={moreBelow}>
+          <nav class="sidebar__nav" aria-label="功能分区" ref={navRef}>
+            {modules.map((module) => (
+              <button
+                key={module.id}
+                type="button"
+                class="nav-item"
+                data-active={module.id === currentModule}
+                data-preview={!connected}
+                onClick={() => switchModule(module.id as ModuleId)}
+                title={module.description}
+              >
+                <span class="nav-item__icon">
+                  <Icon path={module.icon} />
+                </span>
+                <span class="nav-item__text">{module.title}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
 
         <div class="sidebar__footer">
           {connected && currentSession ? (
