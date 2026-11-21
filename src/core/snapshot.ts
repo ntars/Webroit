@@ -169,12 +169,25 @@ export class SnapshotStore {
   /** 订阅变化，返回取消函数 */
   subscribe(listener: Listener): () => void {
     this.#listeners.add(listener);
-    listener(this.#entries);
+    listener([...this.#entries]);
     return () => this.#listeners.delete(listener);
   }
 
+  /**
+   * 广播当前快照。
+   *
+   * 为什么每次都交一份新数组：
+   * 这一层会被 `useSignal` 那类「按引用判等决定要不要重渲染」的订阅方消费。
+   * 如果广播的是内部那份数组本体，就出现了两个问题：
+   * 1. `record()` / `forget()` 就地改这份数组时引用不变，订阅方的前后两次
+   *    收到的是同一个对象，`Object.is` 判等说「没变」，界面停在旧内容上 ——
+   *    也就是「数据变了但界面不更新」这个最难查的形态。
+   * 2. 订阅方把这份引用存下来（很自然），之后任何一次 `push` 都会让它的
+   *    「历史快照」跟着一起变，看起来像时间线自己倒回去了。
+   * 一次浅拷贝换掉这两个坑，成本是每次广播一个 O(n) 的数组，n 上限 200。
+   */
   #emit(): void {
-    for (const listener of this.#listeners) listener(this.#entries);
+    for (const listener of this.#listeners) listener([...this.#entries]);
   }
 
   /** 当前会话的全部快照，按时间正序 */
@@ -197,11 +210,20 @@ export class SnapshotStore {
       restore: input.restore,
     };
 
-    this.#entries.push(entry);
-    if (this.#entries.length > MAX_ENTRIES) {
-      const dropped = this.#entries.splice(0, this.#entries.length - MAX_ENTRIES);
-      void this.#removeStored(dropped.map((item) => item.id));
+    /*
+     * 整份替换而不是 `this.#entries.push(entry)`：
+     * 内部数组只在自己这一层可写，一旦有外部引用（`subscribe` 收到的、
+     * 之前某次广播带出去的）指着它，就地 push 就会把那份「旧快照」也改掉。
+     * 上层再做一次引用判等就会得出「没变」的结论。
+     * 拷贝一次的成本是 O(n)，n 上限 200。
+     */
+    const next = [...this.#entries, entry];
+    let dropped: SnapshotEntry[] = [];
+    if (next.length > MAX_ENTRIES) {
+      dropped = next.splice(0, next.length - MAX_ENTRIES);
     }
+    this.#entries = next;
+    if (dropped.length > 0) void this.#removeStored(dropped.map((item) => item.id));
 
     this.#emit();
     void this.#persist(entry);

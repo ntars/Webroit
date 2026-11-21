@@ -9,7 +9,13 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SnapshotStore, bindSnapshotBackend, settingsInverse, type SnapshotBackend } from './snapshot';
+import {
+  SnapshotStore,
+  bindSnapshotBackend,
+  settingsInverse,
+  type SnapshotBackend,
+  type SnapshotEntry,
+} from './snapshot';
 
 describe('settingsInverse', () => {
   it('有原值时生成 settings put 并给值加引号', () => {
@@ -130,6 +136,66 @@ describe('SnapshotStore（纯内存）', () => {
     expect(entries).toHaveLength(200);
     expect(entries[0].label).toBe('#5');
     expect(entries.at(-1)?.label).toBe('#204');
+  });
+
+  it('相邻两次广播不是同一个数组引用 —— 否则按引用判等的订阅方收不到更新', () => {
+    /*
+     * 这一条守的是「数据变了但界面不更新」那个形态：
+     * 订阅方拿 `Object.is` 比较前后两次入参，若两次都是内部数组本体，
+     * 判等永远为真，渲染层就被跳过。`record()` 一条记录必须带来一个新引用。
+     */
+    const seen: unknown[] = [];
+    store.subscribe((entries) => seen.push(entries));
+
+    store.record({ module: 'display', label: 'a', restore: ['r'] });
+    store.record({ module: 'display', label: 'b', restore: ['r'] });
+
+    expect(seen).toHaveLength(3); // 首帧 + 两次记录
+    expect(seen[1]).not.toBe(seen[0]);
+    expect(seen[2]).not.toBe(seen[1]);
+    expect(seen[2]).not.toBe(seen[0]);
+  });
+
+  it('订阅方留着的旧数组不会被后续记录就地改写', () => {
+    // 时间线类界面会存下「某一刻的快照」，若内部数组被就地 push，旧值会自己变长
+    let firstFrame: readonly unknown[] = [];
+    store.subscribe((entries) => {
+      if (firstFrame.length === 0 && entries.length === 0) firstFrame = entries;
+    });
+    store.record({ module: 'display', label: 'a', restore: ['r'] });
+    store.record({ module: 'display', label: 'b', restore: ['r'] });
+
+    expect(firstFrame).toHaveLength(0);
+    expect(store.list()).toHaveLength(2);
+  });
+
+  it('广播出来的数组不是内部持有那份：订阅方就地改它不污染仓库', () => {
+    /*
+     * 守的是「广播交的是本体还是副本」。
+     * 交本体时，任何一个订阅方（或它顺手存下的引用）对数组做 `push` / `sort`，
+     * 改的都是仓库自己的状态 —— 而这类写入不经过 `record()`，
+     * 既不落盘、也不递增 seq，回滚顺序会静默错位。
+     * 首帧与后续广播各测一次，两处都是独立入口。
+     */
+    const seen: SnapshotEntry[][] = [];
+    store.subscribe((entries: SnapshotEntry[]) => seen.push(entries));
+    store.record({ module: 'display', label: 'a', restore: ['r'] });
+
+    seen[0].push({ id: 'x', sessionId: 'x', at: 0, seq: 0, module: 'x', label: 'x', restore: ['r'] });
+    (seen[1] as SnapshotEntry[]).length = 0;
+
+    expect(store.list()).toHaveLength(1);
+    expect(store.list()[0].label).toBe('a');
+  });
+
+  it('forget 之后的广播同样是新引用', async () => {
+    const id = store.record({ module: 'display', label: 'a', restore: ['r'] });
+    const seen: unknown[] = [];
+    store.subscribe((entries) => seen.push(entries));
+    await store.forget([id]);
+
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).not.toBe(seen[0]);
   });
 });
 
