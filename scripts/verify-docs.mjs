@@ -809,6 +809,69 @@ if (enWord === null) {
   pass('校验脚本份数（英文）', `${enWord}，与 scripts/ 一致`);
 }
 
+/* ─────────────── 8. verify:copy 的分段数 ─────────────── */
+
+/*
+ * 为什么单列一项：这个数字刚刚漂过，而且漂了很久没人发现。
+ *
+ * 目录树里写着「提示语、反馈通路与源码禁令（十五段）」，实际已经到二十一段 ——
+ * 每一轮往 `verify-copy.mjs` 加一段新判据的人（包括我）都没回头去改那句话。
+ * 与 7.3a 的「N 份脚本」同形：**序数词是所有数字里最容易漂的一类**，
+ * 因为没有任何断言依赖它，改的时候也不会有报错。
+ *
+ * 判定口径：数脚本里形如 `/* ─── X. 标题 ─── *\/` 的段落头，
+ * 字母必须从 A 连续排到最后一个。连续性也要断 —— 复制粘贴时漏改字母
+ * （两个 G）不会影响执行，但说明这一段是抄的、里面的判据很可能忘改。
+ */
+const copySrc = readFileSync(join(ROOT, 'scripts/verify-copy.mjs'), 'utf8');
+const partHeads = [...copySrc.matchAll(/^\/\* ─+ ([A-Z])\. /gm)].map((m) => m[1]);
+const partCount = partHeads.length;
+
+/* 连续性：A、B、C… 每个字母的位置必须等于它在字母表里的序号 */
+const expectedLetters = partHeads.map((_, i) => String.fromCharCode(65 + i));
+const malformed = partHeads.findIndex((letter, i) => letter !== expectedLetters[i]);
+if (malformed !== -1) {
+  fail(
+    'verify:copy 段落字母连续',
+    `第 ${malformed + 1} 段是 ${partHeads[malformed]}`,
+    `应为 ${expectedLetters[malformed]}`,
+    'A→Z 顺序缺一个或重复一个',
+  );
+} else {
+  pass('verify:copy 段落字母连续', `A→${partHeads.at(-1)} 共 ${partCount} 段`);
+}
+
+/*
+ * 与文档对齐。中文数目录树里那一行，英文数正文开头那句。
+ * 两处都只认「跟着 verify-copy 的那句」，避免误抓别段落的序数词。
+ */
+const copyZhHit = /verify-copy\.mjs[^\n]*（([零一二三四五六七八九十]+)段）/.exec(readme);
+const copyEnHit = /`verify:copy` guards one rule[^.]*\.\s*It has ([a-z-]+) parts\./.exec(readmeEn ?? '');
+const copyZhNum = copyZhHit ? cnToNumber(copyZhHit[1]) : null;
+const copyEnNum = copyEnHit ? enToNumber(copyEnHit[1]) : null;
+
+if (copyZhNum !== partCount) {
+  fail(
+    'verify:copy 段数（中文）',
+    `${partCount} 段`,
+    copyZhHit ? `${copyZhHit[1]}段` : '未写该表述',
+    '改 README.md 目录树那一行',
+  );
+} else {
+  pass('verify:copy 段数（中文）', `${copyZhHit[1]}段，与脚本一致`);
+}
+
+if (copyEnNum !== partCount) {
+  fail(
+    'verify:copy 段数（英文）',
+    `${partCount} 段`,
+    copyEnHit ? copyEnHit[1] : '未写该表述',
+    '改 README_EN.md 7.3a 开头那句',
+  );
+} else {
+  pass('verify:copy 段数（英文）', `${copyEnHit[1]}，与脚本一致`);
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);
