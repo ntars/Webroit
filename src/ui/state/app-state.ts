@@ -12,6 +12,7 @@ import type { ModuleId } from '@/tools/registry';
 import type { OutputChannel } from '@/core/shell';
 import { signal } from '@/ui/state/signal';
 import { ProgressThrottle, type ProgressTick } from '@/ui/state/progress';
+import { resetTerminalSession } from '@/ui/state/terminal-session';
 import { applyTheme } from '@/ui/theme/apply';
 
 /** 连接阶段 */
@@ -317,6 +318,22 @@ export function resetConnection(): void {
   phase.set('idle');
   phaseMessage.set('');
   clearProgress();
+  /*
+   * 终端会话也必须在这里清空，而不是等在视图里。
+   *
+   * 会话现在是**跨导航存活**的（`ui/state/terminal-session.ts`），
+   * 所以「什么时候该没了」必须由一个明确的点回答。放在视图里不行：
+   * 断开连接时终端视图可能压根没挂载（用户正停在应用列表），
+   * 那一刻没有任何组件在跑，谁去清？
+   *
+   * 而带着上一台设备的 `cwd` 去连下一台，后果不是「看着乱」：
+   * 每次命令都会前置 `cd <旧路径>`，那个路径在新设备上多半不存在，
+   * 于是命令静默跑在 `/` 下 —— 用户以为自己在 `/sdcard/Download` 删文件。
+   *
+   * 三条收尾路径（意外中断 / 主动断开 / 切换设备重建）都经过这里，
+   * 所以只需写这一处。
+   */
+  resetTerminalSession();
 }
 
 /**

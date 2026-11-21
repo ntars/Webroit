@@ -29,14 +29,16 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { services } from '@/ui/state/app-state';
 import { markBusy } from '@/ui/state/busy';
 import { useSignal } from '@/ui/state/signal';
+import {
+  appendLine,
+  pushHistory,
+  replaceLines,
+  sessionStore,
+  setCwd,
+  type SessionLine,
+} from '@/ui/state/terminal-session';
 import { explainError } from '@/core/error-copy';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
-
-interface HistoryLine {
-  id: number;
-  kind: 'command' | 'output' | 'error' | 'info';
-  text: string;
-}
 
 /**
  * 快捷命令。
@@ -63,18 +65,25 @@ const QUICK_COMMANDS: { label: string; command: string; hint: string }[] = [
   },
 ];
 
-let seed = 0;
-
 export const TerminalView: FunctionComponent = () => {
   const current = useSignal(services);
-  const [lines, setLines] = useState<HistoryLine[]>([
-    { id: ++seed, kind: 'info', text: '已进入 ADB shell 会话，输入 help 查看说明' },
-  ]);
+  /*
+   * 会话三件套（输出 / 工作目录 / 命令历史）从状态层取，不住在这里。
+   *
+   * 原实现是三个 `useState`，而 `ModuleView` 用 `switch` 换组件 ——
+   * 切走分区即卸载整棵子树，三者一起归零。实测（375px 真浏览器）：
+   * 敲两条命令、`cd /data`、切到应用管理再切回来 ——
+   * 输出 4 行变 1 行、路径 `/data` 变 `/sdcard`、↑ 翻出的输入框是空的。
+   * 而 README 把这个分区写成「带工作目录、命令历史」，复选框清理那一步
+   * 恰恰要靠回去看刚才的输出。
+   */
+  const sessionState = useSignal(sessionStore());
+  const lines = sessionState.lines;
+  const cwd = sessionState.cwd;
+  const history = sessionState.history;
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<string[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [cwd, setCwd] = useState('/sdcard');
   const bodyRef = useRef<HTMLDivElement>(null);
 
   /**
@@ -110,12 +119,8 @@ export const TerminalView: FunctionComponent = () => {
     if (element) element.scrollTop = element.scrollHeight;
   }, [lines.length]);
 
-  const append = (kind: HistoryLine['kind'], text: string) => {
-    setLines((prev) => {
-      const next = [...prev, { id: ++seed, kind, text }];
-      // 上限 1000 行，防止长会话吃光内存
-      return next.length > 1000 ? next.slice(next.length - 1000) : next;
-    });
+  const append = (kind: SessionLine['kind'], text: string) => {
+    appendLine(kind, text);
   };
 
   /** 执行一条命令（未经 trim 的原始输入） */
@@ -126,7 +131,7 @@ export const TerminalView: FunctionComponent = () => {
 
     // 本地命令优先处理
     if (raw === 'clear') {
-      setLines([]);
+      replaceLines([]);
       return;
     }
     if (raw === 'help') {
@@ -167,8 +172,7 @@ export const TerminalView: FunctionComponent = () => {
         );
         if (check.trim() === 'ok') {
           setCwd(resolved.replace(/\/+/g, '/'));
-        } else {
-          append('error', `目录不存在：${resolved}`);
+        } else {          append('error', `目录不存在：${resolved}`);
         }
       } catch (caught) {
         // cd 也要能被停：同一条命令通路，不该有第二个洞
@@ -218,7 +222,7 @@ export const TerminalView: FunctionComponent = () => {
     const raw = input.trim();
     if (!raw) return;
     setInput('');
-    setHistory((prev) => [...prev, raw]);
+    pushHistory(raw);
     setHistoryIndex(-1);
     await exec(raw);
   };
@@ -283,7 +287,7 @@ export const TerminalView: FunctionComponent = () => {
       <div class="terminal-view">
         <NeedsDevice reason="ADB 终端需要先连接设备才能执行命令" />
         <div class="empty">
-          <div>连接后可以直接输入 shell 命令，工作目录与命令历史在本次会话内保留</div>
+          <div>连接后可以直接输入 shell 命令，工作目录与命令历史在本次连接内保留</div>
           <div style={{ fontSize: '12px' }}>上方三个快捷命令可随时把显示参数拉回物理值</div>
         </div>
       </div>
@@ -329,7 +333,7 @@ export const TerminalView: FunctionComponent = () => {
         <button
           type="button"
           class="btn btn--ghost btn--sm"
-          onClick={() => setLines([])}
+          onClick={() => replaceLines([])}
         >
           清空
         </button>

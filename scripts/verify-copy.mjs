@@ -2754,6 +2754,115 @@ function functionBodyOf(code, name) {
   }
 }
 
+/* ─────────────── W. 终端会话不许住在视图里，且断开必须清 ─────────────── */
+
+/*
+ * 这一段守的是与 V 段同一根问题在另一个分区的复现。
+ *
+ * 实况：V 段修的是「批量标记随切分区丢失」（T-039）。而终端有同一形态，
+ * 且后果更重 —— `TerminalView` 里的 `lines` / `cwd` / `history` 三个
+ * `useState` 全部挂在视图上，`ModuleView` 的 `switch` 一换组件就整棵卸载。
+ * 实测（375px 真浏览器）：敲两条命令、`cd /data`、切到应用管理再切回来，
+ * 输出 4 行变 1 行、路径 `/data` 变 `/sdcard`、↑ 翻出的输入框是空的。
+ *
+ * 为什么这算缺陷而不是设计选择：README 把这个分区描述为「交互式 shell 会话，
+ * 带工作目录、命令历史」，讲停止键那一段还写「历史一行不清」；而
+ * 「终端 → 应用管理 → 终端」是排查时的常态路径（敲 dumpsys 看一眼包状态，
+ * 去列表核对，回来接着敲）。那些恰恰是排查要用的现场。
+ *
+ * 与 V 段的差别在于**清空点**：标记跟着「上一次批量」走，重读列表时按
+ * 「行是否还存在」修剪即可；会话跟着「这一条连接」走 —— 断开必须整份清空。
+ * 不清的后果不是「看着乱」：下一台设备上那个 `cwd` 多半不存在，
+ * 而每条命令都会前置 `cd <旧路径>`，于是命令静默跑在 `/` 下。
+ *
+ * 断四环，每一环都对应一个会悄悄退化的环节：
+ *   1. 状态层存在，且三样都在里面（输出 / 工作目录 / 历史）
+ *   2. 视图不再持有这三样的本地 `useState`
+ *   3. 视图真的从状态层取（有导出没人用，等于没搬）
+ *   4. 断开连接要清 —— 且清在 `resetConnection()` 里，不是某个视图里
+ */
+{
+  const sessionSrc = codeOf('src/ui/state/terminal-session.ts') ?? '';
+  const termSrc = codeOf('src/ui/views/TerminalView.tsx') ?? '';
+  const appStateSrc = codeOf('src/ui/state/app-state.ts') ?? '';
+
+  /* 环 1：状态层存在，三样都在里面 */
+  const hasSessionStore = /export function sessionStore\s*\(/.test(sessionSrc);
+  const fields = ['lines', 'cwd', 'history'];
+  const missingFields = fields.filter((field) => !new RegExp(`readonly\\s+${field}\\s*:`).test(sessionSrc));
+  if (!hasSessionStore) {
+    fail(
+      '终端会话有状态层',
+      'ui/state/terminal-session.ts 导出 sessionStore',
+      '缺失',
+      '会话住在视图里就活不过一次导航 —— 切走再回来，输出、路径、历史一起归零',
+    );
+  } else if (missingFields.length > 0) {
+    fail(
+      '会话三样都在状态层',
+      `缺 ${missingFields.join('、')}`,
+      '输出 / 工作目录 / 命令历史',
+      '少搬一样，用户回来就会看到一个「半新半旧」的会话，比全丢更误导',
+    );
+  } else {
+    pass('终端会话有状态层', 'terminal-session.ts 收着 lines / cwd / history 三样');
+  }
+
+  /* 环 2：视图里不许再有这三样的本地 useState */
+  const localSession = [
+    { re: /const\s*\[\s*lines\s*,\s*set/, name: 'lines' },
+    { re: /const\s*\[\s*history\s*,\s*set/, name: 'history' },
+    { re: /const\s*\[\s*cwd\s*,\s*set/, name: 'cwd' },
+  ].filter((item) => item.re.test(termSrc));
+  if (localSession.length > 0) {
+    fail(
+      '会话不留在视图本地',
+      `TerminalView 仍用 useState 持有 ${localSession.map((i) => i.name).join('、')}`,
+      '必须走 ui/state/terminal-session.ts',
+      '视图本地状态在切分区时被卸载，回来时是全新会话 —— 刚才排查的现场全没了',
+    );
+  } else {
+    pass('会话不留在视图本地', 'TerminalView 不再用 useState 持有输出 / 历史 / 路径');
+  }
+
+  /* 环 3：视图真的从状态层取，且写操作也走它（不然搬了等于没搬） */
+  const consumes = /useSignal\(\s*sessionStore\(\)\s*\)/.test(termSrc);
+  const writes = ['appendLine', 'pushHistory', 'setCwd', 'replaceLines'].filter(
+    (name) => !new RegExp(`\\b${name}\\s*\\(`).test(termSrc),
+  );
+  if (!consumes) {
+    fail(
+      '终端视图接上状态层',
+      'TerminalView 未用 useSignal(sessionStore())',
+      '必须订阅',
+      '只写不读的话，写进去了界面也不会重渲染',
+    );
+  } else if (writes.length > 0) {
+    fail(
+      '会话的写操作也走状态层',
+      `TerminalView 未调用 ${writes.join('、')}`,
+      '四个入口都要接',
+      '任何一个退回本地 setState，那一项就仍会随切分区丢失 —— 半修比不修更难发现',
+    );
+  } else {
+    pass('终端视图接上状态层', '四个写入口与订阅都在，读写同源');
+  }
+
+  /* 环 4：断开会话清在 resetConnection（三条收尾路径的唯一共同点） */
+  const resetBody = functionBodyOf(appStateSrc, 'resetConnection');
+  const resetsSession = Boolean(resetBody) && /resetTerminalSession\s*\(\s*\)/.test(resetBody);
+  if (!resetsSession) {
+    fail(
+      '断开连接要清空终端会话',
+      'resetConnection() 未调 resetTerminalSession()',
+      '三条收尾路径都要经过它',
+      '带着上一台设备的 cwd 去连下一台时，每条命令都前置 cd 旧路径 —— 那个目录多半不存在，命令静默跑在 / 下',
+    );
+  } else {
+    pass('断开连接要清空终端会话', 'resetConnection() 里清，三条收尾路径共用');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

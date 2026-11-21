@@ -218,6 +218,15 @@ jobs:
         # 这一步真跑浏览器：造一次失败 → 标记落行 → 开启筛选 → 切走再回来。
         run: npm run verify:marks
 
+      - name: 校验终端会话跨分区
+        # 与上一步同根的另一枝：终端的输出、工作目录、命令历史原本是三个
+        # useState，切走分区即整棵卸载，三者一起归零。而「终端 → 应用管理 →
+        # 终端」是排查时的常态路径（敲 dumpsys 看一眼包状态，去列表核对，
+        # 回来接着敲）。回来发现路径回到 /sdcard、输出空了、↑ 翻不出东西 ——
+        # 那些恰恰是排查要用的现场。
+        # 这一步真跑浏览器：敲命令 → cd /data → 切分区 → 切回 → 三样复测。
+        run: npm run verify:session
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 
