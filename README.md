@@ -35,7 +35,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 102 个源文件、21,695 行（含 CSS 与测试） |
+| 代码规模 | 102 个源文件、21,756 行（含 CSS 与测试） |
 | 产物规模 | 501 KB / 12 个文件，首屏 gzip 约 67 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -262,7 +262,9 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 **价值**：玩机工具真正的危险不是功能少，而是功能危险却不告知。
 
-**实现方式**：`Tool.risk` 四档（只读 / 可逆 / 需确认 / 高危）决定 UI 形态 —— 需确认的弹确认框，高危的额外要求手打「确认」二字，且这一档不受偏好开关影响。`available()` 返回 `false` 或一句中文原因，不可用的工具直接在卡片描述里说明为什么不可用，而不是等用户点了才报错。风险 2 级以上操作同步写入本地审计记录（含实际执行的命令）。
+**实现方式**：`Tool.risk` 四档（只读 / 可逆 / 需确认 / 高危）决定 UI 形态 —— 需确认的弹确认框，高危的额外要求手打「确认」二字，且这一档不受偏好开关影响。`available()` 返回 `false` 或一句中文原因，不可用的工具直接在卡片描述里说明为什么不可用，而不是等用户点了才报错。**可逆及以上**的操作同步写入本地审计记录（含实际执行的命令）；只有只读档不记 —— 读分辨率、列应用一次会话能跑几十遍，记下来只会把真正的变更淹掉。
+
+「要不要拦」与「要不要记」是两条轴，阈值不同源：确认的阈值是风险 2 级（`gateFor()`），留底的门槛是风险 1 级（`AUDITED_RISK` / `shouldAudit()`）。可逆档不弹确认是对的 —— 改错能退回去，多问一次只是烦人；但它确实改了设备状态（字体、状态栏图标、沉浸模式、WiFi 修正、电池读数），事后必须查得到，否则操作记录页承诺的「改过什么能追溯」对整整一档功能不成立。
 
 **差异化**：同类工具普遍是「点一下就执行」，出错后用户不知道发生了什么。本项目把「这一步会改什么、能不能改回来」写在按钮旁边，并且真的留了还原路径 —— 改了能退，退不了能查。
 
@@ -668,7 +670,7 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 16 个文件、278 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 27 个用例在 `/ui/state/batch-report`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 16 个文件、282 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 27 个用例在 `/ui/state/batch-report`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 

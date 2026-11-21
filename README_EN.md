@@ -35,7 +35,7 @@
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 102 source files, 21,695 lines (CSS and tests included) |
+| Code size | 102 source files, 21,756 lines (CSS and tests included) |
 | Artifact size | 499 KB across 12 files; first paint roughly 67 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
@@ -260,7 +260,9 @@ The following are explicitly split into two groups: those shipped in v0.1 and th
 
 **Value**: the real danger in a tinkering tool is not a shortage of features but dangerous features that do not say so.
 
-**Implementation**: `Tool.risk` has four levels (read-only / reversible / needs confirmation / high risk) that determine the UI shape — the needs-confirmation level raises a dialog, the high-risk level additionally requires typing the word "confirm", and that level is unaffected by preference toggles. When `available()` returns `false` or a reason string, the unusable tool states why in its card description instead of failing after the user clicks. Operations at risk level 2 and above are written to the local audit record, including the actual commands executed.
+**Implementation**: `Tool.risk` has four levels (read-only / reversible / needs confirmation / high risk) that determine the UI shape — the needs-confirmation level raises a dialog, the high-risk level additionally requires typing the word "confirm", and that level is unaffected by preference toggles. When `available()` returns `false` or a reason string, the unusable tool states why in its card description instead of failing after the user clicks. Operations at **reversible level and above** are written to the local audit record, including the actual commands executed; only the read-only level is skipped — reading resolution or listing packages can run dozens of times per session, and recording those would bury the real changes.
+
+"Whether to ask first" and "whether to keep a record" are two separate axes with different thresholds: the confirmation gate sits at risk level 2 (`gateFor()`), while the audit threshold sits at risk level 1 (`AUDITED_RISK` / `shouldAudit()`). Not prompting for reversible actions is right — a mistake can be undone, and an extra dialog is just friction. But those actions do change device state (font scale, status bar icons, immersive mode, WiFi fix, battery readings), and they must remain inspectable afterwards; otherwise the audit page's promise that "what was changed is traceable" would be false for an entire risk level.
 
 **Differentiation**: comparable tools generally execute on a single click and leave the user with no idea what happened when something goes wrong. This project writes "what this step changes and whether it can be undone" next to the button, and genuinely provides a restore path — changes can be reverted, and reversions can be inspected.
 
@@ -664,7 +666,7 @@ npm run preview    # preview the build output locally
 
 `build` is three chained steps and the third cannot be skipped: `dist/sw.js` carries a `__SW_VERSION__` placeholder before injection, and an uninjected version cannot register. Running `vite build` alone produces an unusable Service Worker.
 
-`npm test` runs `src/**/*.test.ts`: 16 files, 278 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`). Tests sit next to the files they cover, so they are right there when the code changes.
+`npm test` runs `src/**/*.test.ts`: 16 files, 282 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`). Tests sit next to the files they cover, so they are right there when the code changes.
 
 `src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across seven files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 34 / 26 / 24, the per-section distribution, id uniqueness, and the vendor pairing.
 
