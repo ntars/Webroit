@@ -40,6 +40,9 @@ import { ProgressStrip } from '@/ui/components/ProgressStrip';
 import { ErrorBoundary } from '@/ui/components/ErrorBoundary';
 import { ConfirmSheet } from '@/ui/components/ConfirmSheet';
 import { useFocusTrap } from '@/ui/hooks/use-focus-trap';
+import { useUnsavedGuard } from '@/ui/hooks/use-unsaved-guard';
+import { busyHint, isBusy } from '@/ui/state/busy';
+import { askConfirm } from '@/ui/state/confirm';
 
 /** SVG 图标 */
 function Icon({ path, size = 16 }: { path: string; size?: number }) {
@@ -193,6 +196,37 @@ export const App: FunctionComponent = () => {
   const { connect, busy: connecting, message: connectMessage, supported } = useConnect();
 
   /*
+   * 离开守卫：有操作在跑时，关页 / 刷新让浏览器拦一句。
+   *
+   * 为什么放在外壳而不是各视图：`beforeunload` 是全局事件，视图里挂一遍
+   * 就意味着「切走那个分区就失去保护」—— 而用户恰恰常在切分区之后关页。
+   * 忙态由 `busy` 信号统一记录，这里只负责把它接到浏览器那一侧。
+   */
+  useUnsavedGuard();
+
+  /*
+   * 主动断开也要问一句。
+   *
+   * 与刷新同一个道理：断开之后 USB 会话就没了，在途的命令全部落空。
+   * 上一版这个按钮是裸调用 —— 传文件传到一半，点侧边栏「断开连接」，
+   * 一句话不问，进度条直接消失。
+   */
+  const disconnect = async () => {
+    if (!currentSession) return;
+    if (isBusy()) {
+      const ok = await askConfirm({
+        title: '现在断开连接会中断正在执行的操作',
+        reason: `${busyHint()}。断开后需要重新插线授权，未完成的命令不会继续。`,
+        confirmLabel: '仍要断开',
+      });
+      if (!ok) return;
+    }
+    // 主动断开：先清状态再关连接，断线监听据此不弹「意外中断」
+    closeConnection();
+    void currentSession.close().catch(() => {});
+  };
+
+  /*
    * 地址变化要能切换页面。
    *
    * 两种事件都要监听：hash 变化给 hashchange，`history.replaceState`（退出应急页
@@ -322,9 +356,7 @@ export const App: FunctionComponent = () => {
                 type="button"
                 class="btn btn--ghost btn--sm btn--block"
                 onClick={() => {
-                  // 主动断开：先清状态再关连接，断线监听据此不弹「意外中断」
-                  closeConnection();
-                  void currentSession.close().catch(() => {});
+                  void disconnect();
                 }}
               >
                 断开连接
@@ -404,7 +436,7 @@ export const App: FunctionComponent = () => {
         </header>
 
         <div class="content">
-          <UpdateBanner onApply={updateHandler} />
+          <UpdateBanner onApply={updateHandler?.apply ?? null} />
           {/*
             未连接时在内容区顶部放一条窄提示，而不是把整屏换成连接引导。
             访客可以直接往下浏览每个分区的功能与参数，只有真正要执行时才需要连接。

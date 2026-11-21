@@ -20,6 +20,7 @@ import { capabilitiesFor } from '@/core/preview';
 import { audited } from '@/core/audit';
 import { explainError, type Explanation } from '@/core/error-copy';
 import { preferences, services, toast } from '@/ui/state/app-state';
+import { markBusy } from '@/ui/state/busy';
 import { useSignal } from '@/ui/state/signal';
 import { useConnect } from '@/ui/hooks/use-connect';
 import { ResultView } from '@/ui/components/ResultView';
@@ -107,6 +108,19 @@ export const ToolCard: FunctionComponent<Props> = ({ tool, expanded, onToggle })
     setError(null);
     setResult(null);
 
+    /*
+     * 登记为「在途操作」，关页时要问一句。
+     *
+     * 放在 `setRunning(true)` 旁边而不是外面：两者表达的是同一件事 ——
+     * 一次执行开始了。区别是 `running` 只管这一张卡片（决定按钮转不转圈），
+     * `markBusy()` 管全站（决定关页时拦不拦）。
+     *
+     * 释放方在下面的 `finally` 里，与 `setRunning(false)` 配对。
+     * 任何异常路径（命令失败、用户中止、断线）都会经过那个 `finally`，
+     * 所以计数不会泄漏 —— 泄漏一次，之后每次关页都白问一句。
+     */
+    const release = markBusy(tool.title);
+
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -177,6 +191,7 @@ export const ToolCard: FunctionComponent<Props> = ({ tool, expanded, onToggle })
     } finally {
       setRunning(false);
       abortRef.current = null;
+      release();
     }
   };
 

@@ -24,6 +24,7 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
+import { markBusy } from '@/ui/state/busy';
 import {
   indexOutcomes,
   markPredicate,
@@ -152,6 +153,7 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
     // 每次批量一把新取消源 —— 复用已 aborted 的会立刻失败
     const controller = new AbortController();
     batchAbort.current = controller;
+    const release = markBusy(`批量${action === 'enable' ? '恢复' : '停用'} ${names.length} 个组件`);
     try {
       /*
        * 走动作规格表而不是直调服务：停用系统组件是变更操作，
@@ -187,6 +189,7 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
     } finally {
       if (batchAbort.current === controller) batchAbort.current = null;
       setBusy(false);
+      release();
     }
   };
 

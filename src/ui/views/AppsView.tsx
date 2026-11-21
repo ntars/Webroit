@@ -23,6 +23,7 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
 import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
+import { markBusy } from '@/ui/state/busy';
 import {
   indexOutcomes,
   markPredicate,
@@ -163,6 +164,11 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
   const act = async (name: string, action: 'enable' | 'disable' | 'forceStop') => {
     if (!current || busy) return;
     setBusy(name);
+    /*
+     * 单条也要登记在途：批量跑到 200 个时的「丢现场」代价最大，
+     * 但单条卸载同样是不可逆动作，刷新一下就要重来一次确认。
+     */
+    const release = markBusy(`应用：${name}`);
     try {
       const outcome =
         action === 'enable'
@@ -192,6 +198,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
       toast('error', explained.reason);
     } finally {
       setBusy(null);
+      release();
     }
   };
 
@@ -208,6 +215,11 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
      */
     const controller = new AbortController();
     batchAbort.current = controller;
+    /*
+     * 批量的在途登记带上条数 —— 提示语要说清「刷新会丢什么」，
+     * 「正在执行 1 项操作」不如「正在执行『批量卸载 200 个』」有用。
+     */
+    const release = markBusy(`批量${ACTION_DONE[action]} ${names.length} 个`);
     try {
       const control = { signal: controller.signal };
       const outcome =
@@ -281,6 +293,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
       // 只清自己那一把，避免把后一次批量的句柄抹掉
       if (batchAbort.current === controller) batchAbort.current = null;
       setBusy(null);
+      release();
     }
   };
 

@@ -35,7 +35,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 103 个源文件、22,535 行（含 CSS 与测试） |
+| 代码规模 | 106 个源文件、22,891 行（含 CSS 与测试） |
 | 产物规模 | 501 KB / 12 个文件，首屏 gzip 约 67 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -670,13 +670,13 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 17 个文件、293 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 18 个文件、302 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-十五份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」、「这些脚本是不是真的在流水线里跑」和「起浏览器留下的临时目录收没收干净」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+十六份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」、「这些脚本是不是真的在流水线里跑」和「起浏览器留下的临时目录收没收干净」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 ```bash
 npm run verify:docs     # README 的记录 vs 仓库现状（需先 build）
@@ -693,6 +693,7 @@ npm run verify:term     # 终端里那条命令挂住时，能不能就地停手
 npm run verify:entrypoints  # 命令行与 MCP Server：真跑这两个入口，含两种管道断开（需先 build:cli）
 npm run verify:ci       # 上面这些脚本是不是真的都在 CI 里跑：逐份回查 deploy.yml，缺一步就红
 npm run verify:temp     # 临时浏览器目录：谁建、谁收、收的时候有没有兜底，以及清理失败会不会把绿灯改成红灯
+npm run verify:unload   # 有操作在跑时关页会不会被拦、点「立即刷新」会不会先问（需 Chrome）
 ```
 
 `verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存清单、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
@@ -706,6 +707,12 @@ npm run verify:temp     # 临时浏览器目录：谁建、谁收、收的时候
 `verify:ci` 是这一轮新增的一份，也是唯一一份不测产品、只测**流水线本身**的校验。起因是一次清点：仓库里有十三份校验脚本，`deploy.yml` 只跑了其中七份。剩下六份 —— `verify:theme`（80 对色）、`verify:confirm`（53 项）、`verify:batch`（29）、`verify:cancel`（20）、`verify:focus`（16）、`verify:audit`（16）—— 合共 214 项判据从未在 CI 里执行过一次。这不是「曾经进过后来被删」：`git log -S"verify:confirm" -- .github/workflows/deploy.yml` 返回零次，它们从建起来那天就没进去过。而这六份恰恰是历轮修 P0 时建的防回归线，终端命令卡死、批量失败标记、浮层焦点锁、操作记录清空，每一条都对应一次真实的用户损失；只靠人记得在本地跑，那它在别人提交时就是一条断掉的线。它断三环：正向（`package.json` 里每个 `verify:*`，`deploy.yml` 里都要有一步真的跑它）、反向（`deploy.yml` 里跑的名字都得在 `package.json` 中存在，写错一个字母那一步会以「命令不存在」失败）、孤儿（`scripts/` 下每份 `verify-*.mjs` / `probe-*.mjs` 都得有 npm script —— 写好了却没人跑，比不写更糟，因为它看起来像是有保障）。判据按 `run: npm run verify:<name>` 这一步的形状去认，不用全文 `includes`：注释里、README 引用里出现的名字不该算数。四条反向探针逐条打红：删掉 `verify:confirm` 那一步 → 指名缺它；`package.json` 里加一个假的 `verify:fake` → 指名未接线；新建一个没有 npm script 的 `verify-orphan-probe.mjs` → 同样打红；**用重复步骤充数**（删掉 `verify:focus`、再插一步重复跑 `verify:theme`）→ 仍然指名缺 `verify:focus`，因为每个名字只认一次。
 
 `verify:temp` 是这一轮新增的一份，守的是**跑完之后留没留下垃圾**，以及**清理失败会不会把绿灯改成红灯**。起因是一次清点：九份起无头 Chrome 的脚本各自给 `--user-data-dir` 指一个目录，而这个目录从来没人认真回收。三种坏法同时存在 —— `probe-focus.mjs` 直接 `rmSync` 没有 try，Chrome 子进程尚未释放句柄时报 `ENOTEMPTY`，异常冒到顶层把**一个全绿的结果**改成退出码 1（连跑三次实测：1 次 exit 0、2 次 exit 1，而三次输出都是「16 项，通过 16，失败 0」；这条脚本在 CI 里，等于流水线有约三分之二的概率在成功时报红，连着几轮的绿灯靠的是运气）；`probe-hydrate` 与 `probe-term-cancel` 建了目录、全文件零处清理；`probe-confirm` / `probe-batch-report` / `probe-cancel` / `verify-layout` / `verify-theme` / `verify-offline` 用带 pid 或随机串的固定路径，跑一次留一个，跑完就成孤儿。本机实测残留 14 个目录、合计 281 MB。修法不是逐份补 `rmSync`，而是在 `scripts/lib/temp-profile.mjs` 收成一处：`createProfile(tag)` 建唯一命名的目录，`teardown()` 先等子进程退出再删、删失败只 warn、`process.on('exit')` 兜底扫一遍未回收的。三条设计约束值得单独说：**退出码只由判据决定**，清理失败改退出码等于用噪声掩盖真结论；**先停进程再删目录**，反过来会让还在跑的 Chrome 把缓存写回去，删除看起来成功、目录却长回来；**删成功还要隔一会儿复查**，Chrome 的辅助进程（写 `VariationsSeedV2`、`segmentation_platform` 的那几个）不随主进程退出，实测目录删掉后又被建回、只剩 6 个文件 348 KB。校验脚本断五段：A 不许写死临时路径（剥注释后查字符串里的 `/tmp/`），B 建目录就得走统一模块，C 模块里每处删除都包在 try 里且不得 `process.exit`，D 相对引用必须真的存在（import 写错路径只会在运行时炸），E 进程退出有兜底。判据一律跑在「剥掉注释」的源码上 —— 第一版没剥，把自己注释里举的反例当成了真代码，七项里误报三项，而判据误报比没有判据更坏，它教人忽略红灯。三条反向探针逐条打红：把某份脚本的 profile 路径改回 `/tmp/probe-x-profile` → 指名第 63 行；摘掉模块清理的 try → 报「1 处裸调 rmSync」；在清理末尾插 `process.exit(1)` → 报「清理不接管退出码」。改后 `probe-focus` 连跑五次退出码全为 0、输出全为「16 项，通过 16，失败 0」，跑完系统临时目录归零。
+
+`verify:unload` 是这一轮新增的一份，守的是「一次误触别把现场抹掉」。README 15.1 第 1 条把「刷新或关闭页面即断开设备」列为架构性限制，应对一栏从前写着「界面明示」—— 而在这一轮之前，全仓 `beforeunload` 命中数是 **0**，界面从未明示过，用户是在丢掉一次 2 GB 传输之后才知道的。同一批缺陷还有第二处，更隐蔽：`UpdateBanner` 的「立即刷新」直接调 `onApply`，也就是直接 `location.reload()`，而它自己的注释写着「不使用自动刷新：用户可能正在跑一条耗时命令」—— 防住了自己刷，没防住让人误点刷。修法分三层：`state/busy.ts` 用**计数**记录在途操作（用布尔会在多任务并行时被先结束的那件提前放开，表现是「明明还在传文件，关页却一声不问」），`markBusy()` 返回释放函数并要求在 `finally` 里配对（漏一次就永久卡在忙态，之后每次关页都白问一句，用户三次之后就学会无脑点「离开」，守卫从「拦住误操作」退化成「多一次点击」），`use-unsaved-guard.ts` 把忙态接到 `beforeunload` 上、只在忙时 `preventDefault()` 并设 `returnValue`。探针十六项实测：空闲不拦、在途拦下、两件并行结束一件仍拦、全部结束回到空闲、「立即刷新」在途时弹确认且**选取消后页面确实没刷新**、取消后横幅还在（可忙完再点）、确认后放行、空闲时不再问、在途点「断开连接」同样弹确认且取消后连接仍在。
+
+这一轮还挖出第三个缺陷，属于「看起来实现了、其实一次都没生效」：`pendingUpdate` 原本是 `signal<(() => void) | null>`，而 `signal.set()` 把函数形态的入参当作**更新器立即调用**（`toasts` 与 `terminalLines` 的追加都依赖这个语义）。于是 `pendingUpdate.set(apply)` 在探测到新版本的那一刻就执行了 `apply()` —— 立刻 `postMessage('skip-waiting')` 并 `location.reload()`。「新版本已就绪」这条横幅从来没渲染过一次，README 4.7 与 5.14 承诺的「不自动接管、由用户决定何时刷新」被这行代码整个推翻，而界面上看不出任何异常，用户只会觉得「这站怎么自己刷了一下」。实测：`pendingUpdate.set(() => { applied += 1 })` 之后 `applied === 1`、`.update-banner` 在 DOM 里查不到。修法不是加注释，是改类型 —— 存 `{ apply }` 对象，让误用在编译期就过不去。静态那边由 `verify:copy` 第十七段（S 段）补四环：忙态是计数且释放幂等、外壳真的挂了守卫且两道都设、四个在途入口都登记且释放能在异常路径上执行、「立即刷新」在忙时必须先问且 `pendingUpdate` 不得存裸函数。四环各自单独打红过。
+
+四环里第三条的第一版判据是废的，值得记下来：它写的是「`finally` 块内出现任意一次「标识符加括号」」，而每个入口的 `finally` 里必然有 `setBusy(false)` 之类，于是**把释放调用整个删掉也照样全绿** —— 实测把 `TerminalView` 的 `releaseExec();` 改成 `void releaseExec;`，64 项全过、302 个用例全过。改按名字认之后还漏了第二次：`TerminalView` 有两处登记（`releaseCd` 与 `releaseExec`），只取第一处恰好是那处规矩的，第二处被摘掉仍然全绿。现在的判据是「每一个 `const X = markBusy(...)` 的 `X` 都必须在某个 `finally` 块内被调用」，四处入口逐个摘掉都能指名报红（报「终端：登记 true（2 处）/ finally 内没释放 releaseExec」）。**判据只认形状不认名字，就一定会在「同一文件里有多份」的写法上漏。**
 
 `verify:theme` 启动无头 Chrome 读取真实计算样式，检查所有非语义 token 的色度（确认没有混入彩色）、强调色方向（深色主题必须浅、浅色主题必须深）、以及全部前景 × 全部背景的对比度矩阵（80 对色，含终端配色、强调实底反色、控件描边与开关的 3:1 门槛）。加 `-- --markdown` 会额外打印两份可直接粘进文档的实测表格，数字全来自同一次测量，改完配色重跑一次即可，不必手抄。它此前一直写着「不进 CI —— 需要 Chrome 环境」，而这条理由从来没被验证过：下一份 `verify:layout` 同样起无头 Chrome，一样在 `ubuntu-latest` 上跑。真正的原因在脚本第 83 行 —— Chrome 路径被写死成 macOS 的 `/Applications/Google Chrome.app/...`，既不看 `CHROME_PATH` 也没有 Linux 候选路径，**放进去也启动不了**。于是「不适合进 CI」这个听起来合理的结论，掩盖了一个修得掉的缺陷：候选表补齐、与另外六份脚本同源之后，它现在就在 CI 里跑。
 
@@ -780,9 +787,9 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
 | 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十五项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp`，共十五份，全部在 `build` 之后运行 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload`，共十六份，全部在 `build` 之后运行 |
 
-这十五份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这十六份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1293,7 +1300,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 | # | 限制 | 原因 | 应对 |
 |---|---|---|---|
-| 1 | 刷新或关闭页面即断开设备 | WebUSB 会话依附标签页生命周期 | 界面明示；文件传输中断后可重传 |
+| 1 | 刷新或关闭页面即断开设备 | WebUSB 会话依附标签页生命周期 | 有操作在跑时关页会被浏览器拦一句；「立即刷新」与「断开连接」在途时先弹确认；文件传输中断后可重传 |
 | 2 | 无法后台执行长任务 | 浏览器会节流后台标签页 | 不承诺后台定时精度 |
 | 3 | 不支持远程控制他人设备 | 架构上无中继，也无此设计意图 | 明确声明，不实现 |
 | 4 | 不支持 Safari / Firefox / iOS | 前者无 WebUSB，后者明确拒绝实现 | 打开时显示浏览器不支持说明 |
@@ -1444,7 +1451,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 99 个 `.ts` / `.tsx` 文件、0 处 `any`（含 17 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 102 个 `.ts` / `.tsx` 文件、0 处 `any`（含 18 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 

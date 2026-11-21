@@ -77,8 +77,21 @@ export const sidebarOpen = signal<boolean>(false);
  *
  * 存的是一个「激活新版本」的函数而非布尔值：激活动作由 core/pwa 决定，
  * 界面只负责在用户点击时把它调起来，不需要知道 Service Worker 的任何细节。
+ *
+ * **必须包一层对象，不能直接存裸函数。**
+ * `signal.set()` 把函数形态的入参当作「更新器」立即调用（`toasts` 与
+ * `terminalLines` 的追加都依赖这个语义）。于是 `pendingUpdate.set(apply)`
+ * 会在探测到新版本的那一刻就执行 `apply()` —— 也就是立刻
+ * `postMessage('skip-waiting')` 并 `location.reload()`。
+ * 后果是「新版本已就绪」这条横幅从来没渲染过一次，页面自己就刷了：
+ * README 4.7 与 5.14 承诺的「不自动接管、由用户决定何时刷新」
+ * 被这行代码整个推翻，而界面上看不出任何异常 —— 用户只会觉得
+ * 「这站怎么自己刷了一下」。
+ *
+ * 实测：`pendingUpdate.set(() => { applied += 1 })` 之后 `applied === 1`，
+ * `pendingUpdate.value` 是 `undefined`，`.update-banner` 在 DOM 里查不到。
  */
-export const pendingUpdate = signal<(() => void) | null>(null);
+export const pendingUpdate = signal<{ apply: () => void } | null>(null);
 /**
  * 上一次连接为什么结束。
  *

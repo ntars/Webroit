@@ -27,6 +27,7 @@ import { type FunctionComponent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { services } from '@/ui/state/app-state';
+import { markBusy } from '@/ui/state/busy';
 import { useSignal } from '@/ui/state/signal';
 import { explainError } from '@/core/error-copy';
 import { NeedsDevice } from '@/ui/components/NeedsDevice';
@@ -154,6 +155,8 @@ export const TerminalView: FunctionComponent = () => {
         ? target
         : `${cwd.replace(/\/$/, '')}/${target}`;
       setBusy(true);
+      // 终端里跑的命令常常永不自己结束（logcat / top），关页时更该问一句
+      const releaseCd = markBusy(`终端：${target}`);
       try {
         // 验证目标目录存在，不存在则报错且不改变 cwd
         const check = await runScoped(() =>
@@ -174,11 +177,20 @@ export const TerminalView: FunctionComponent = () => {
         append('info', `原因：${explained.reason} 下一步：${explained.next}`);
       } finally {
         setBusy(false);
+        releaseCd();
       }
       return;
     }
 
     setBusy(true);
+    /*
+     * 终端命令一律登记为在途操作。
+     *
+     * 这一处尤其要紧：全站最长的等待都发生在终端里 —— `logcat`、`top`、
+     * `dumpsys gfxinfo` 这类命令永不自己结束，而要看的输出恰恰要等它跑一会。
+     * 用户盯着滚动的日志，手指碰到刷新，回来时输出全空。
+     */
+    const releaseExec = markBusy(`终端：${raw}`);
     try {
       // 每条命令都显式带上工作目录，保证相对路径行为符合直觉
       const command = cwd === '/' ? raw : `cd ${JSON.stringify(cwd)} 2>/dev/null; ${raw}`;
@@ -198,6 +210,7 @@ export const TerminalView: FunctionComponent = () => {
       append('info', `原因：${explained.reason} 下一步：${explained.next}`);
     } finally {
       setBusy(false);
+      releaseExec();
     }
   };
 

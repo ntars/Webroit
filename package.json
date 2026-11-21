@@ -31,7 +31,8 @@
     "verify:term": "node scripts/probe-term-cancel.mjs",
     "verify:entrypoints": "node scripts/verify-entrypoints.mjs",
     "verify:ci": "node scripts/verify-ci-coverage.mjs",
-    "verify:temp": "node scripts/verify-temp-cleanup.mjs"
+    "verify:temp": "node scripts/verify-temp-cleanup.mjs",
+    "verify:unload": "node scripts/probe-unload.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",
