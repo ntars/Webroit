@@ -66,14 +66,69 @@ const everCreated = new Set();
 /**
  * 建一个唯一命名的临时目录。
  *
+ * **建之前先扫一遍上一轮的孤儿。** 这一步不是锦上添花，是唯一能收掉迟到写入的办法：
+ *
+ * 实测时序（外部轮询 25ms 一帧，连跑三份探针）—— 目录在第 2 秒建、第 6.6 秒删掉，
+ * 然后在**第 33 秒**被按原结构写回来 20 个条目。写回那一刻 `ps` 里已经查不到任何
+ * 带这个路径的进程，所以「杀干净」根本没有对象可杀；任何 `await` 等待也都够不着它
+ * —— 那时探针早已退出，事件循环都没了。
+ *
+ * 结论：**进程自己没法善终，只能由下一个进程替它收尸。** 于是把清扫挂在这里：
+ * 每一份探针启动时先扫一遍，上一轮的迟到写入被这一轮收掉；最后一个跑完的留下
+ * 由下一次运行收，日常使用下临时目录稳定在 0 附近，不会越跑越多。
+ *
+ * 只扫「不在本进程台账里」的目录 —— 同一进程里八档视口各建一个，绝不能互删。
+ *
  * @param {string} tag 用途标签，出现在目录名里，残留时一眼看出是谁留下的
  * @returns {string} 绝对路径
  */
 export function createProfile(tag) {
+  sweepStale();
   const dir = mkdtempSync(join(tmpdir(), `${PREFIX}${tag}-`));
   live.add(dir);
   everCreated.add(dir);
   return dir;
+}
+
+/**
+ * 扫掉系统临时目录里**不属于本进程**的 `webroit-*` 目录。
+ *
+ * 调用点两处：`createProfile()` 之前（每一份探针启动时自动扫）、
+ * 以及 `verify-temp-cleanup --strict`（CI 跑完全部校验之后断言磁盘归零）。
+ *
+ * 判据只有一条：路径不在本进程的 `everCreated` 台账里，就是别人的。
+ * 不能按「时间戳早于进程启动」判 —— 迟到写入建出来的目录时间戳是**新的**，
+ * 按时间过滤会把最该收的那批漏掉。
+ *
+ * 失败不抛出：扫不掉最多留个目录，绝不能因此改变退出码。
+ *
+ * @returns {{ removed: number, stubborn: string[] }} 收掉的个数与仍删不掉的路径
+ */
+export function sweepStale() {
+  const removed = [];
+  const stubborn = [];
+  for (const dir of listLeftovers()) {
+    // 本进程自己建的目录由 releaseProfile / exit 兜底负责，这里不插手
+    if (everCreated.has(dir)) continue;
+    /*
+     * 先杀再删，顺序与 reclaimSync 一致。
+     *
+     * 孤儿目录常常还有辅助进程挂在上面（上一轮主进程已被杀、辅助进程被 init 收养），
+     * 直接删会被它们按原结构写回来 —— 所以这里也必须先按命令行认领进程。
+     */
+    killProfileUsers(dir);
+    if (sweepOnce(dir)) {
+      removed.push(dir);
+    } else {
+      killProfileUsers(dir);
+      if (sweepOnce(dir)) removed.push(dir);
+      else stubborn.push(dir);
+    }
+  }
+  if (removed.length > 0) {
+    console.warn(`[temp-profile] 清扫上一轮残留 ${removed.length} 个目录`);
+  }
+  return { removed: removed.length, stubborn };
 }
 
 /**
@@ -237,6 +292,17 @@ export async function teardown({ children = [], profiles = [] } = {}) {
   }
   await Promise.all(children.map((child) => waitForExit(child)));
   for (const dir of profiles) await releaseProfile(dir);
+  /*
+   * 收尾再扫一遍别人的孤儿。
+   *
+   * 与 `createProfile()` 那次一前一后将残留夹住：开跑前扫一次（收上一轮），
+   * 收尾再扫一次（收同一时刻跑着的别份脚本刚留下的）。中间那些落在
+   * 第 33 秒的迟到写入仍然只能交给下一次运行 —— 这就是为什么清扫必须常驻。
+   *
+   * 注意这里**不能**把自己的目录交给 sweepStale：`everCreated` 保护会让它跳过，
+   * 那是对的 —— 自己的目录由 `releaseProfile()` 逐个负责，这里只管别人的。
+   */
+  sweepStale();
 }
 
 /**
