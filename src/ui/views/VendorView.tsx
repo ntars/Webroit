@@ -26,13 +26,19 @@ import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
 import { markBusy } from '@/ui/state/busy';
 import {
-  indexOutcomes,
   markPredicate,
   ROW_STATUS_HINT,
   ROW_STATUS_LABEL,
   ROW_STATUS_TAG,
-  type RowMark,
 } from '@/ui/state/batch-report';
+import {
+  applyOutcomes,
+  clearMarks,
+  isFiltering,
+  markStoreOf,
+  pruneMarks,
+  toggleOnlyMarked,
+} from '@/ui/state/marks';
 import { MarksBar } from '@/ui/components/MarksBar';
 import { disableVendor, enableVendor } from '@/ui/state/mutations';
 
@@ -52,16 +58,22 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
   /** 当前批量的取消源，与 `AppsView` 同口径：操作级，不动连接 */
   const batchAbort = useRef<AbortController | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
-  /** 上一次操作里没成功的组件，与 `AppsView` 同一套行级标记 */
-  const [marks, setMarks] = useState<Map<string, RowMark>>(() => new Map());
+  /**
+   * 上一次操作里没成功的组件，与 `AppsView` 同一套行级标记。
+   *
+   * 存在 `state/marks.ts` 而不是这里，理由与 `AppsView` 相同：
+   * 切分区会卸载整棵子树，视图本地的 `useState` 一并归零 ——
+   * 「应用管理 → 品牌专区 → 应用管理」走一趟，标记与筛选开关全没了。
+   */
+  const markState = useSignal(markStoreOf('vendor'));
+  const marks = markState.marks;
   /*
-   * 「只看未成功」与 `AppsView` 同构。
+   * 「只看未成功」与 `AppsView` 同构，判定与存放都在 `state/marks.ts`。
    *
    * 这条开关是 T-021 给应用列表做的，品牌专区当时只接了行级染色 ——
    * 于是同一份标记在一边可筛、一边只能滚着找：清单 37 项分四组，
    * 失败 5 个也要把四个组从头滚到尾。
    */
-  const [onlyFailed, setOnlyFailed] = useState(false);
 
   const meta = current ? vendorMeta(current.vendor) : null;
 
@@ -75,12 +87,7 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
       // 默认不勾选任何项 —— 停用是变更操作，不该有默认选中
       setSelected(new Set());
       // 重新扫描等于重新对账，只保留仍在清单里的标记
-      setMarks((prev) => {
-        if (prev.size === 0) return prev;
-        const alive = new Set(result.map((item) => item.package));
-        const next = new Map([...prev].filter(([name]) => alive.has(name)));
-        return next.size === prev.size ? prev : next;
-      });
+      pruneMarks('vendor', new Set(result.map((item) => item.package)));
     } catch (caught) {
       setError(explainError(caught));
     } finally {
@@ -100,10 +107,11 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
    * 顺序不能反：先分组再过滤会留下一堆空组 —— 屏幕上只剩四个标题和「0 项」，
    * 用户以为清单坏了。空组直接不渲染，这跟「筛完什么都没剩」是两件事。
    *
-   * `filtering` 带上 `marks.size > 0`：清掉标记之后开关自己消失，
-   * 若判据只看 `onlyFailed`，列表会空着且没有任何控件能切回来 —— 死胡同。
+   * `filtering` 由 `state/marks.isFiltering()` 算，它带着「有标记」这一条：
+   * 清掉标记之后开关自己消失，若判据只看开关本身，列表会空着且没有任何
+   * 控件能切回来 —— 死胡同。
    */
-  const filtering = onlyFailed && marks.size > 0;
+  const filtering = isFiltering(markState);
   const visible = useMemo(() => {
     const keep = markPredicate(marks, filtering);
     return items.filter((item) => keep(item.package));
@@ -178,7 +186,7 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
       }));
       reportBatch(normalized, action === 'enable' ? '恢复' : '停用');
       // 失败与未执行落在行上，用户不必靠包名去清单里翻找
-      setMarks((prev) => indexOutcomes(normalized, prev));
+      applyOutcomes('vendor', normalized);
       setSelected(new Set());
       await scan();
     } catch (caught) {
@@ -247,11 +255,8 @@ export const VendorView: FunctionComponent<Props> = ({ tools }) => {
         marked={marks.size}
         onlyMarked={filtering}
         total={items.length}
-        onToggle={() => setOnlyFailed((prev) => !prev)}
-        onClear={() => {
-          setMarks(new Map());
-          setOnlyFailed(false);
-        }}
+        onToggle={() => toggleOnlyMarked('vendor')}
+        onClear={() => clearMarks('vendor')}
       />
 
       {selected.size > 0 && (

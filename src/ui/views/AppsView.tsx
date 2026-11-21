@@ -25,13 +25,19 @@ import { ErrorNotice } from '@/ui/components/ErrorNotice';
 import { reportBatch } from '@/ui/state/actions';
 import { markBusy } from '@/ui/state/busy';
 import {
-  indexOutcomes,
   markPredicate,
   ROW_STATUS_HINT,
   ROW_STATUS_LABEL,
   ROW_STATUS_TAG,
-  type RowMark,
 } from '@/ui/state/batch-report';
+import {
+  applyOutcomes,
+  clearMarks,
+  isFiltering,
+  markStoreOf,
+  pruneMarks,
+  toggleOnlyMarked,
+} from '@/ui/state/marks';
 import { MarksBar } from '@/ui/components/MarksBar';
 import { disableApp, disableApps, enableApp, enableApps, stopApp, uninstallApps } from '@/ui/state/mutations';
 
@@ -75,17 +81,19 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
    * 存在理由：播报把「哪几个失败了」写进提示条与终端，但用户接下来要做的
    * 是回到列表里找到那几行 —— 300 行列表 + 5 秒后消失的 toast，等于让用户
    * 拿包名去搜索框里逐个捞。所以把结果折成行级标记留在原地，直到下一次读取。
-   */
-  const [marks, setMarks] = useState<Map<string, RowMark>>(() => new Map());
-  const [onlyFailed, setOnlyFailed] = useState(false);
-  /*
-   * 筛选判据带上「有标记」这一条。
    *
-   * 刷新列表时 `load()` 会把「行已不存在」的标记清掉 —— 若那几条恰好是全部标记，
-   * `marks.size` 归零、标记条整个不渲染，而 `onlyFailed` 仍为真：
-   * 列表空着，屏幕上没有任何控件能切回来。与品牌专区同一处理。
+   * 标记与筛选态存在 `state/marks.ts` 而不是这里：`ModuleView` 是 switch
+   * 换组件的，切走分区就卸载整棵子树，视图里的 `useState` 一并归零 ——
+   * 「应用管理 → 品牌专区 → 应用管理」走一趟回来，失败标记与筛选开关全没了。
    */
-  const filtering = onlyFailed && marks.size > 0;
+  const markState = useSignal(markStoreOf('apps'));
+  const marks = markState.marks;
+  const filtering = isFiltering(markState);
+  /*
+   * 筛选判据带上「有标记」这一条 —— 判定在 `state/marks.isFiltering()`，
+   * 两个视图共用一份：漏写「有标记」这一半，清空标记之后列表会空着，
+   * 而标记条整条不渲染、屏幕上没有任何控件能切回来。
+   */
 
   const load = async () => {
     if (!current || loading) return;
@@ -99,12 +107,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
        * 只清掉「行已不存在」的那几条 —— 保留仍在列表里的失败标记，
        * 否则批量卸载后 `await load()` 会把刚设好的标记一起抹掉。
        */
-      setMarks((prev) => {
-        if (prev.size === 0) return prev;
-        const alive = new Set(list.map((entry) => entry.name));
-        const next = new Map([...prev].filter(([name]) => alive.has(name)));
-        return next.size === prev.size ? prev : next;
-      });
+      pruneMarks('apps', new Set(list.map((entry) => entry.name)));
     } catch (caught) {
       setError(explainError(caught));
     } finally {
@@ -187,14 +190,12 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
         ),
       );
       // 这一行刚成功，上一轮留下的失败标记要撤掉，否则会一直挂着
-      setMarks((prev) => indexOutcomes([{ target: name, ok: true, message: '' }], prev));
+      applyOutcomes('apps', [{ target: name, ok: true, message: '' }]);
       toast('success', `${name} ${ACTION_DONE[action]}`);
     } catch (caught) {
       const explained = explainError(caught);
       // 单条失败同样要落在行上：用户点的是这一行，眼睛也还停在这一行
-      setMarks((prev) =>
-        indexOutcomes([{ target: name, ok: false, message: explained.reason }], prev),
-      );
+      applyOutcomes('apps', [{ target: name, ok: false, message: explained.reason }]);
       toast('error', explained.reason);
     } finally {
       setBusy(null);
@@ -266,7 +267,7 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
         skipped: item.skipped,
         unknown: item.unknown,
       }));
-      setMarks((prev) => indexOutcomes(normalized, prev));
+      applyOutcomes('apps', normalized);
       setEntries((prev) =>
         prev.map((entry) => {
           // 失败的项不改本地状态 —— 让界面与设备保持一致
@@ -374,11 +375,8 @@ export const AppsView: FunctionComponent<Props> = ({ tools }) => {
           marked={marks.size}
           onlyMarked={filtering}
           total={entries.length}
-          onToggle={() => setOnlyFailed((prev) => !prev)}
-          onClear={() => {
-            setMarks(new Map());
-            setOnlyFailed(false);
-          }}
+          onToggle={() => toggleOnlyMarked('apps')}
+          onClear={() => clearMarks('apps')}
         />
 
         {selected.size > 0 && (

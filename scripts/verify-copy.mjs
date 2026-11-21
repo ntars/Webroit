@@ -921,10 +921,16 @@ if (reportCalls.length === 0) {
  */
 {
   const marksFn = /export function indexOutcomes\s*\(/.test(batchReportCode ?? '');
+  /*
+   * 视图侧认的出口是 `applyOutcomes()`（`ui/state/marks.ts`），不再是
+   * 直接调 `indexOutcomes()`。理由见 V 段：标记必须活过切分区，
+   * 所以折算那一步搬到了状态层。判据跟着搬 —— 但两件事都要：折算函数存在、
+   * 两个视图都真的把结果交进状态层、行上真的落了 `data-outcome`。
+   */
   const consumers = ['src/ui/views/AppsView.tsx', 'src/ui/views/VendorView.tsx'];
   const missingConsumers = consumers.filter((rel) => {
     const text = codeOf(rel) ?? '';
-    return !/indexOutcomes\s*\(/.test(text) || !/data-outcome=\s*\{/.test(text);
+    return !/applyOutcomes\s*\(/.test(text) || !/data-outcome=\s*\{/.test(text);
   });
 
   if (!marksFn) {
@@ -938,11 +944,11 @@ if (reportCalls.length === 0) {
     fail(
       '未成功项落到行上',
       missingConsumers.join('、'),
-      '两个批量视图都要 indexOutcomes + data-outcome',
+      '两个批量视图都要 applyOutcomes + data-outcome',
       '只在提示条里说「失败 2 个」，界面上一行都看不出来是哪两个',
     );
   } else {
-    pass('未成功项有行级标记', 'indexOutcomes 折算 + 两个视图 data-outcome 落地');
+    pass('未成功项有行级标记', 'indexOutcomes 折算进状态层 + 两个视图 data-outcome 落地');
   }
 }
 
@@ -2605,6 +2611,146 @@ if (!tSnapshot) {
     );
   } else {
     pass('订阅首帧也交副本', 'subscribe 首帧交副本');
+  }
+}
+
+
+/** 抠出 `export function name(...) { ... }` 的函数体，按花括号配平 */
+function functionBodyOf(code, name) {
+  const re = new RegExp(`(?:^|\\n)\\s*(?:export\\s+)?(?:async\\s+)?function\\s+${name}\\s*\\(`);
+  const m = re.exec(code);
+  if (!m) return null;
+  const open = code.indexOf('{', m.index + m[0].length);
+  if (open === -1) return null;
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}') {
+      depth--;
+      if (depth === 0) return code.slice(open + 1, i);
+    }
+  }
+  return null;
+}
+
+/* ─────────────── V. 跨分区的状态不许住在视图里 ─────────────── */
+
+/*
+ * 这一段守的是「视图本地状态活不过一次导航」。
+ *
+ * 实况：`ModuleView` 是用 `switch` 换组件的 —— 切走分区，Preact 卸载整棵
+ * 子树，视图里的 `useState` 一并归零。而「上一次批量哪几行没成功」这份标记
+ * 与「只看未成功」这个开关，恰好都住在 `AppsView` / `VendorView` 的本地状态里。
+ * 于是「应用管理 → 品牌专区 → 应用管理」走一趟回来，失败标记没了、筛选开关
+ * 没了，而提示条早在 5 秒前就消失了 —— 用户得凭记忆重建刚才那次批量动了谁。
+ *
+ * 为什么这跟 T-021 的缺陷不是同一件事：那次是「一边做了、另一边漏了」，
+ * 这次是**两边都做了，但都活不过一次切换**。修法也不同 ——
+ * 不是给漏的那边补一遍，而是把状态搬出视图（`ui/state/marks.ts`）。
+ *
+ * 断四环，每一环都对应一个会悄悄退化的环节：
+ *   1. 状态层存在且按分区各存一份（共用一份会让品牌专区的标记串到应用列表）
+ *   2. 两个视图都不再持有 `useState<Map<string, RowMark>>` 这类本地标记
+ *   3. 两个视图都从状态层取，且不自己写 `onlyMarked && marks.size > 0`
+ *   4. `applyOutcomes()` 整份替换而不是就地改 Map（引用判等的那个坑）
+ */
+{
+  const marksSrc = codeOf('src/ui/state/marks.ts') ?? '';
+  const appsSrc = codeOf('src/ui/views/AppsView.tsx') ?? '';
+  const vendorSrc = codeOf('src/ui/views/VendorView.tsx') ?? '';
+
+  /* 环 1：状态层存在，且两个分区真的各有一份 */
+  const hasStore = /export function markStoreOf\s*\(/.test(marksSrc);
+  const scopedStores = /apps:\s*signal<MarkState>/.test(marksSrc) && /vendor:\s*signal<MarkState>/.test(marksSrc);
+  if (!hasStore) {
+    fail(
+      '跨分区标记有状态层',
+      'ui/state/marks.ts 导出 markStoreOf',
+      '缺失',
+      '住在视图里就活不过一次导航 —— 切走再回来，标记与筛选态一起归零',
+    );
+  } else if (!scopedStores) {
+    fail(
+      '标记按分区各存一份',
+      'marks.ts 未给 apps / vendor 各建一份 signal',
+      '共用一份',
+      '包名与组件名共用同一个命名空间，撞名时标记会串到另一个分区',
+    );
+  } else {
+    pass('跨分区标记有状态层', 'marks.ts 按 apps / vendor 各存一份，切分区不丢');
+  }
+
+  /* 环 2：视图里不许再有本地的标记 Map / 筛选布尔 */
+  const localMarks = [
+    { code: appsSrc, rel: 'AppsView.tsx' },
+    { code: vendorSrc, rel: 'VendorView.tsx' },
+  ].filter((item) => /useState<\s*Map<\s*string\s*,\s*RowMark\s*>/.test(item.code));
+  const localToggle = [
+    { code: appsSrc, rel: 'AppsView.tsx' },
+    { code: vendorSrc, rel: 'VendorView.tsx' },
+  ].filter((item) => /const\s*\[\s*(?:onlyFailed|onlyMarked)\s*,\s*set/.test(item.code));
+
+  if (localMarks.length > 0 || localToggle.length > 0) {
+    const where = [...new Set([...localMarks, ...localToggle].map((i) => i.rel))];
+    fail(
+      '标记不留在视图本地',
+      `${where.join('、')} 仍用 useState 持有标记或筛选开关`,
+      '必须走 ui/state/marks.ts',
+      '视图本地状态在切分区时被卸载，用户回来看到的是干净列表 —— 刚才那次批量等于没发生过',
+    );
+  } else {
+    pass('标记不留在视图本地', '两个视图都不再用 useState 持有标记与筛选开关');
+  }
+
+  /* 环 3：两视图都从状态层取，且不自己重写筛选判据 */
+  const consumers = [
+    { code: appsSrc, rel: 'AppsView.tsx' },
+    { code: vendorSrc, rel: 'VendorView.tsx' },
+  ];
+  const missingConsumer = consumers
+    .filter((item) => !/markStoreOf\(/.test(item.code) || !/isFiltering\(/.test(item.code))
+    .map((item) => item.rel);
+  const handRolledFilter = consumers
+    .filter((item) => /onlyMarked\s*&&\s*\w+\.size\s*>\s*0/.test(item.code) || /onlyFailed\s*&&\s*\w+\.size\s*>\s*0/.test(item.code))
+    .map((item) => item.rel);
+
+  if (missingConsumer.length > 0) {
+    fail(
+      '两个视图都接上状态层',
+      `${missingConsumer.join('、')} 未用 markStoreOf / isFiltering`,
+      '至少少了一处',
+      '只接一个视图等于另一个分区的标记仍会丢',
+    );
+  } else if (handRolledFilter.length > 0) {
+    fail(
+      '筛选判据单一真源',
+      `${handRolledFilter.join('、')} 自己写「开关 && 有标记」`,
+      '必须调 isFiltering()',
+      '那个 && 的右半边就是「清空标记后列表空着且没有出口」的防线，两处各写一遍必漏一处',
+    );
+  } else {
+    pass('两个视图都接上状态层', '都走 markStoreOf + isFiltering，不自己拼判据');
+  }
+
+  /* 环 4：applyOutcomes 整份替换 */
+  /*
+   * 这里不能用上面那个 `methodBody()` —— 它匹配的是类方法形状，
+   * 而 `applyOutcomes` 是 `export function`。首版直接复用它，
+   * 返回 null 后两条判据都是 false，报出来的却是「就地改 false」这种
+   * 看着像已通过的字样。抽取方式要按被抽的东西的形态选。
+   */
+  const applyBody = functionBodyOf(marksSrc, 'applyOutcomes');
+  const replaces = Boolean(applyBody) && /store\.set\(\s*\{\s*\.\.\.store\.value,\s*marks:/.test(applyBody);
+  const inPlaceMutate = Boolean(applyBody) && /\.set\(\s*[^)]*,\s*[^)]*\)\s*;?\s*\/\//.test(applyBody) === false && /(?:store\.value\.marks|current\.marks)\.(?:set|delete|clear)\(/.test(applyBody);
+  if (!replaces || inPlaceMutate) {
+    fail(
+      '标记整份替换而不是就地改',
+      `新对象替换 ${replaces} / 就地改 ${inPlaceMutate}`,
+      '`store.set({ ...store.value, marks: next })`',
+      '就地改时订阅方拿到的引用不变，Preact 按 Object.is 判等后跳过重渲染 —— 数据变了、界面不动',
+    );
+  } else {
+    pass('标记整份替换而不是就地改', 'applyOutcomes 交新对象，不就地改 Map');
   }
 }
 
