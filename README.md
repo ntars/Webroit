@@ -1026,7 +1026,7 @@ Webroit/
 │   ├── verify-docs.mjs             # README 数字 vs 仓库现状
 │   ├── verify-layout.mjs           # 八档视口的溢出 / 触控 / 导航压扁
 │   ├── verify-theme.mjs            # 配色纯度与 80 对色对比度
-│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（十五段）
+│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十一段）
 │   ├── verify-offline.mjs          # 真断网重开
 │   ├── verify-entrypoints.mjs      # 命令行与 MCP：真起进程，含两种断流
 │   ├── probe-confirm.mjs           # 确认弹层的链路与视口高度
