@@ -529,9 +529,58 @@ const closeDrawerByEscape = `(async () => {
   return sb.dataset.open !== 'true';
 })()`;
 
+/*
+ * 「下面还有」提示 —— 极矮窗口下的可滚可见性。
+ *
+ * 这一条与前四条判据测的是不同的东西：溢出 / 遮挡 / 压扁都是「坏掉了」，
+ * 而这一条测的是「好的但用户不知道」。九个分区在 1440×420 下装不下，
+ * 容器能滚，但 macOS 默认隐藏滚动条 —— 界面上没有任何迹象告诉用户
+ * 最后两项存在。判据说三件事：
+ *   1. 装不下时必须挂 `data-more="true"`（提示得出来）
+ *   2. 滚到底必须撤掉（提示得会退休，否则骗人一直往下滚）
+ *   3. 装得下时必须不挂（不该在能一屏看全时凭空长出一个箭头）
+ *
+ * 只在 `.sidebar__nav` 真实可滚时检查第 2 条 —— 容器装得下时无从谈起。
+ */
+const probeScrollHint = `(async () => {
+  const wrap = document.querySelector('.sidebar__navwrap');
+  const nav = document.querySelector('.sidebar__nav');
+  if (!wrap || !nav) return { missing: true };
+
+  const scrollable = nav.scrollHeight - nav.clientHeight > 2;
+  const atTop = wrap.dataset.more === 'true';
+
+  // 滚到底再看一次。用真实赋值而不是 scrollTo({behavior:'smooth'})：
+  // 平滑滚动要等若干帧，判据不能靠猜时长。
+  let atBottom = null;
+  if (scrollable) {
+    nav.scrollTop = nav.scrollHeight;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    atBottom = wrap.dataset.more === 'true';
+    nav.scrollTop = 0;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+
+  // 渐隐真的生效了吗：mask-image 是不是挂着（只查属性会被「写了但没应用」骗过）
+  const masked = getComputedStyle(nav).maskImage !== 'none' ||
+    getComputedStyle(nav).webkitMaskImage !== 'none';
+
+  return {
+    missing: false,
+    scrollable,
+    atTop,
+    atBottom,
+    masked,
+    clientHeight: nav.clientHeight,
+    scrollHeight: nav.scrollHeight,
+  };
+})()`;
+
 const results = [];
 /** 抽屉关闭路径的行为断言结果 */
 const drawerClose = [];
+/** 「下面还有」提示的逐视口结果 */
+const scrollHints = [];
 
 /*
  * 逐宽度、逐分区测量。
@@ -596,6 +645,15 @@ try {
           await new Promise((r) => setTimeout(r, 120));
         }
       }
+
+      /*
+       * 导航「下面还有」提示。
+       *
+       * 放在分区循环之后、弹层之前：此时导航回到常态（没展开卡片、
+       * 没被弹层盖住），量到的是用户真看到的那一屏。
+       */
+      const hint = await evaluate(probeScrollHint);
+      scrollHints.push({ width, height, label: vp.label, ...hint });
 
       /*
        * 浮层单独量一次，且只量浮层内部（scope = .guide-sheet）。
@@ -697,10 +755,35 @@ const p0 = results.filter(isP0);
 const p1 = results.filter((r) => r.smallTargetCount > 0);
 /** 抽屉关不掉的宽度：true/false/'skip'，只有 false 才算缺陷 */
 const drawerStuck = drawerClose.filter((d) => d.byScrim === false || d.byEscape === false);
+/**
+ * 「下面还有」提示的失败项。
+ *
+ * 三态各算一条缺陷，而不是只判「装不下时有没有提示」：
+ * - 装不下 + 顶部没提示 → 用户不知道能滚（这条提示存在的唯一理由）
+ * - 装不下 + 滚到底还提示 → 骗人继续滚，比没提示更坏
+ * - 装不下 + 渐隐没生效 → `data-more` 挂上了但样式没跟上，
+ *   箭头在、渐隐不在，看起来像界面画错了
+ * 装得下那一档不挂提示是对的，不进缺陷。
+ */
+const hintFails = scrollHints.filter(
+  (h) => h.missing || (h.scrollable && !(h.atTop && !h.atBottom && h.masked)),
+);
 
 if (JSON_OUT) {
   console.log(
-    JSON.stringify({ results, drawerClose, p0: p0.length, p1: p1.length, drawerStuck: drawerStuck.length }, null, 2),
+    JSON.stringify(
+      {
+        results,
+        drawerClose,
+        scrollHints,
+        p0: p0.length,
+        p1: p1.length,
+        drawerStuck: drawerStuck.length,
+        hintFails: hintFails.length,
+      },
+      null,
+      2,
+    ),
   );
 } else {
   console.log('多端适配审计（视口档 × 分区）\n');
@@ -776,9 +859,36 @@ if (JSON_OUT) {
     }
   }
 
+  /*
+   * 「下面还有」提示单独汇总。
+   *
+   * 与抽屉那条同理：它的症状是「不知道要滚」，既不是溢出也不是点不到，
+   * 混进 P0 计数就分不清该改样式还是改逻辑。
+   */
+  if (scrollHints.length) {
+    console.log('\n导航「下面还有」提示：');
+    for (const h of scrollHints) {
+      if (h.missing) {
+        console.log(`  ✗ ${h.width}×${h.height} —— 找不到 .sidebar__navwrap，提示层未挂上`);
+        continue;
+      }
+      if (!h.scrollable) {
+        console.log(
+          `  · ${h.width}×${h.height} —— 一屏装得下（${h.scrollHeight}/${h.clientHeight}px），未挂提示`,
+        );
+        continue;
+      }
+      const mark = h.atTop && !h.atBottom && h.masked ? '✓' : '✗';
+      console.log(
+        `  ${mark} ${h.width}×${h.height} —— 装不下（${h.scrollHeight}/${h.clientHeight}px）：` +
+          `顶部${h.atTop ? '有' : '无'}提示，滚到底${h.atBottom ? '仍有' : '撤掉'}，渐隐${h.masked ? '生效' : '未生效'}`,
+      );
+    }
+  }
+
   console.log(
-    `\nP0（溢出/裁剪/遮挡）${p0.length} 项，P1（触控目标）${p1.length} 项，P0（抽屉关不掉）${drawerStuck.length} 项`,
+    `\nP0（溢出/裁剪/遮挡）${p0.length} 项，P1（触控目标）${p1.length} 项，P0（抽屉关不掉）${drawerStuck.length} 项，P0（滚不动提示）${hintFails.length} 项`,
   );
 }
 
-process.exit(p0.length === 0 && drawerStuck.length === 0 ? 0 : 1);
+process.exit(p0.length === 0 && drawerStuck.length === 0 && hintFails.length === 0 ? 0 : 1);

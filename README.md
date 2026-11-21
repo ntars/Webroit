@@ -35,7 +35,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 107 个源文件、23,193 行（含 CSS 与测试） |
+| 代码规模 | 109 个源文件、23,446 行（含 CSS 与测试） |
 | 产物规模 | 508 KB / 12 个文件，首屏 gzip 约 69 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -670,7 +670,7 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 19 个文件、310 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 20 个文件、322 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
@@ -719,7 +719,7 @@ npm run verify:install  # 装完之后顶栏的「安装」按钮会不会自己
 
 `verify:theme` 启动无头 Chrome 读取真实计算样式，检查所有非语义 token 的色度（确认没有混入彩色）、强调色方向（深色主题必须浅、浅色主题必须深）、以及全部前景 × 全部背景的对比度矩阵（80 对色，含终端配色、强调实底反色、控件描边与开关的 3:1 门槛）。加 `-- --markdown` 会额外打印两份可直接粘进文档的实测表格，数字全来自同一次测量，改完配色重跑一次即可，不必手抄。它此前一直写着「不进 CI —— 需要 Chrome 环境」，而这条理由从来没被验证过：下一份 `verify:layout` 同样起无头 Chrome，一样在 `ubuntu-latest` 上跑。真正的原因在脚本第 83 行 —— Chrome 路径被写死成 macOS 的 `/Applications/Google Chrome.app/...`，既不看 `CHROME_PATH` 也没有 Linux 候选路径，**放进去也启动不了**。于是「不适合进 CI」这个听起来合理的结论，掩盖了一个修得掉的缺陷：候选表补齐、与另外六份脚本同源之后，它现在就在 CI 里跑。
 
-`verify:layout` 同样起无头 Chrome，但量的是几何：**八档视口**（375×812 手机竖屏、768×1024 平板竖屏、1024×768 平板横屏、1440×900 桌面、812×375 手机横屏、768×500 平板矮窗、1024×600 桌面矮窗、1440×420 桌面极矮）× 全部分区 × 折叠 / 展开 / 连接步骤弹层 / 偏好设置弹层 / 抽屉五种状态，逐一检查横向溢出、元素越界、被 `overflow-x:hidden` 裁掉、中心点被别的图层挡住、以及导航项是否被压得比声明值矮。手指操作设备的判定读页面自己的 `matchMedia('(pointer: coarse)')` 而不是视口宽度 —— 上一版按「宽 ≤ 768」判，812×375 的手机横屏因此整段跳过触控检查，而那一档恰恰最糟（九个导航项 24px、顶栏按钮 26px）。开测前先断言触控模拟真的生效（`Emulation.setTouchEmulationEnabled` 之后 `(pointer: coarse)` 必须为 true），不一致就直接中断，免得拿一个不存在的组合下结论。遮挡判定会先排除「被自己的滚动容器滚出去」的元素，否则矮视口下每个滚动列表都会报一条假缺陷。越界判定基准取「最近裁剪祖先的右边缘」而不是视口 —— 侧边栏占掉左侧 236px 之后，按视口比会漏掉已经被裁掉的那截。它已进 CI，和 `verify:docs` 一样是构建后的一步。
+`verify:layout` 同样起无头 Chrome，但量的是几何：**八档视口**（375×812 手机竖屏、768×1024 平板竖屏、1024×768 平板横屏、1440×900 桌面、812×375 手机横屏、768×500 平板矮窗、1024×600 桌面矮窗、1440×420 桌面极矮）× 全部分区 × 折叠 / 展开 / 连接步骤弹层 / 偏好设置弹层 / 抽屉五种状态，逐一检查横向溢出、元素越界、被 `overflow-x:hidden` 裁掉、中心点被别的图层挡住、以及导航项是否被压得比声明值矮。手指操作设备的判定读页面自己的 `matchMedia('(pointer: coarse)')` 而不是视口宽度 —— 上一版按「宽 ≤ 768」判，812×375 的手机横屏因此整段跳过触控检查，而那一档恰恰最糟（九个导航项 24px、顶栏按钮 26px）。开测前先断言触控模拟真的生效（`Emulation.setTouchEmulationEnabled` 之后 `(pointer: coarse)` 必须为 true），不一致就直接中断，免得拿一个不存在的组合下结论。遮挡判定会先排除「被自己的滚动容器滚出去」的元素，否则矮视口下每个滚动列表都会报一条假缺陷。越界判定基准取「最近裁剪祖先的右边缘」而不是视口 —— 侧边栏占掉左侧 236px 之后，按视口比会漏掉已经被裁掉的那截。它已进 CI，和 `verify:docs` 一样是构建后的一步。另有一条判据守的是「好的但用户不知道」：九个分区在 812×375、768×500、1440×420 三档下装不进侧边栏，容器能滚，而 macOS 默认隐藏滚动条 —— 界面上没有任何迹象告诉用户最后两项存在。这一条同时断三环：装不下时必须挂提示、滚到底必须撤掉（挂着不走会骗人一直往下滚）、`mask-image` 必须真的生效（只挂 `data-more` 不写样式，箭头在、渐隐不在）。判据不猜时长，直接赋 `scrollTop` 后等两帧再读 `data-more`；渐变是否生效读的是计算样式而不是声明文本，所以「写了但没应用」（选择器写错、被后一条覆盖）也会被抓住。三条反向探针逐条打红：把提示钉死为常开 → 三档一起报「滚到底仍有」；钉死为常关 → 报「顶部无提示、渐隐未生效」；摘掉 `mask-image` → 报「渐隐未生效」，箭头还在。
 
 `verify:confirm` 量的是确认弹层的纵向几何。前八组走行为链路（请求 → 弹层 → 打确认词 → 点击 → Promise 兑现 → Esc → 并发挤占），中间一组专测**目标清单的总量与折叠**（30 个包名时计数常驻、折叠只显示 6 条、点「还有 24 项」后 30 条全在 DOM 里、展开态两个动作键仍点得到、「收起」回到 6 条、展开键命中区 ≥44px），第九组换成**视口高度扫描**：812×375 手机横屏、667×320 横屏叠工具栏、568×320 小屏横屏、375×300 分屏小窗、768×1024 平板竖屏、1440×900 桌面六档，每档断言卡片不越出视口上下边界、标题可见且未被遮挡、两个按钮用 `elementFromPoint` 都能命中；宽屏三档另断言卡片宽度不超过 420px。为什么高度要单测：`.confirm-sheet` 的 420px 管横向，而这一层会失控的是纵向 —— 卡片高由文案、输入框、目标清单堆出来，实测手机横屏下 341px、分屏小窗下 360px，都比视口高，症状是标题跑到屏幕外、连「取消」都够不着，只能刷新页面逃出去。两处修法各管一半：`.confirm-overlay` 补 `overflow-y:auto` 且卡片改用 `margin:auto` 居中（`align-items:center` 在溢出时会把多出的高度往两头等分，向上溢出的那截永远滚不到），`detail` 的限高由固定 96px 改为 `min(240px, 22vh)`。四项反向探针逐条打红：退回 `align-items` 居中、删卡片 `max-height`、删正文 `overflow-y`、删 420px 上限。为什么目标清单要单独一组：`detail` 曾经是 `names.join('、')` 拼出来的一坨文本，弹层拿到的只是 529 个字符 —— 它数不出「一共几个」，也说不出「还有多少没露出来」。实测 30 个包名在 375×812 只显示 72%、812×375 只显示 42%、1440×900 才 100%，三个视口下界面上都没有任何总量提示，等于让人凭前半截包名确认「卸载这三十个」。修法是把清单改成数组形态：`detail` 接受 `string`（一句自由文本）或 `readonly string[]`（目标清单），折叠由纯函数 `foldTargets()` 统一算，计数写在滚动框外面（写进框里会随清单一起滚走，而那一眼恰恰最需要它），出口是带 `aria-expanded` 的「还有 N 项」按钮。
 
@@ -1454,7 +1454,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 103 个 `.ts` / `.tsx` 文件、0 处 `any`（含 19 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 105 个 `.ts` / `.tsx` 文件、0 处 `any`（含 20 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 

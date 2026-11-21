@@ -77,13 +77,63 @@
   white-space: nowrap;
 }
 
+/*
+ * 导航区外面多包一层，只为了挂「下面还有」的提示。
+ *
+ * 为什么提示不能直接挂在 `.sidebar__nav` 上：它是滚动容器，
+ * 里面的伪元素会随内容一起滚走 —— 提示要固定在可视区底边，才算提示。
+ * 所以真滚动的是内层 `.sidebar__nav`，外层的 `::after` 定位在底边。
+ */
+.sidebar__navwrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
 .sidebar__nav {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: var(--space-2) var(--space-2);
   overflow-y: auto;
+}
+
+/*
+ * 「下面还有」两种痕迹叠在一起，因为它们各自会被一种情况骗过：
+ *
+ * 1. **底部渐隐**（mask）—— 让最后一行看起来「没结束」，这是 macOS 与 iOS
+ *    滚动区的通行语言。用 mask 而不是盖一层渐变：遮罩只影响可见度，
+ *    不影响导航项自己的 hover 背景色；盖一层不透明条会把最后一项压暗。
+ *    `#000` 是遮罩的模板色（alpha 通道才是生效的那一半），不是界面配色，
+ *    所以不走 token —— 换成白或任何颜色效果完全相同。
+ * 2. **向下的小箭头** —— 渐隐对不看界面细节的人几乎等于不存在。
+ *    箭头是明确指令，且它落在已经渐隐的那一段上，不会和文字打架。
+ *
+ * 两者由 `data-more` 一起控制：滚到底就撤掉，否则用户会一直以为下面还有。
+ * 这个属性由 `useScrollHint()` 按真实滚动几何算，不靠 CSS 猜。
+ */
+.sidebar__navwrap[data-more='true'] .sidebar__nav {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent);
+}
+
+.sidebar__navwrap[data-more='true']::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-right: 1.5px solid var(--text-tertiary);
+  border-bottom: 1.5px solid var(--text-tertiary);
+  /* 两条边先拼成直角，再转 45° 成为向下箭头 */
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 
 /*
