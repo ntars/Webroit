@@ -734,13 +734,44 @@ const zhHit = /(^|\n)([零一二三四五六七八九十]+)份脚本/.exec(readm
 const zhClaim = zhHit ? zhHit[2] : null;
 const zhClaimNum = zhClaim ? cnToNumber(zhClaim) : null;
 
-const EN_ORDINAL = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
-  eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16,
+/*
+ * 英文序数这里不再用穷举表。
+ *
+ * 上一版是一张到 `sixteen` 为止的对象，脚本加到第十七份时它报
+ * 「判据解析不出数字」—— 文档明明写着 `seventeen scripts`，是判据自己不认。
+ * 这与中文那边 `cnToNumber` 修掉的是同一个毛病：**判据的能力追不上被测量的东西**，
+ * 而报错文案会把人往「文档没写」的方向引。
+ *
+ * 改成按词根组合解析：个位 + 可选 `-` + 十位（`twenty-one`），
+ * 以及 `ten` / `eleven` / `twelve` / `thirteen`…`nineteen` 这些不规则形态。
+ * 20–99 的规则形全部覆盖，够这个数字用到很久以后。
+ */
+const EN_ONES = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
 };
-const enHit = readmeEn ? /(^|\n)(\w+) scripts\b/i.exec(readmeEn) : null;
+const EN_TEENS = {
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+  fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const EN_TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+/** 英文序数/基数词 → 数字。不认识的返回 null。 */
+function enToNumber(text) {
+  if (!text) return null;
+  const word = text.toLowerCase();
+  if (EN_TEENS[word]) return EN_TEENS[word];
+  if (EN_TENS[word]) return EN_TENS[word];
+  if (EN_ONES[word]) return EN_ONES[word];
+  const parts = word.split('-');
+  if (parts.length === 2 && EN_TENS[parts[0]] && EN_ONES[parts[1]]) {
+    return EN_TENS[parts[0]] + EN_ONES[parts[1]];
+  }
+  return null;
+}
+
+const enHit = readmeEn ? /(^|\n)([a-z-]+) scripts\b/i.exec(readmeEn) : null;
 const enWord = enHit ? enHit[2].toLowerCase() : null;
-const enClaimNum = enWord ? (EN_ORDINAL[enWord] ?? null) : null;
+const enClaimNum = enWord ? enToNumber(enWord) : null;
 
 /*
  * 三种失败要分开报，因为下一步动作完全不同：

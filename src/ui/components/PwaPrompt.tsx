@@ -8,18 +8,30 @@
 import { type FunctionComponent } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
-import { canInstall, isStandalone, onInstallAvailable, promptInstall } from '@/core/pwa';
+import { canInstall, isStandalone, onInstallAvailable, onStandaloneChange, promptInstall } from '@/core/pwa';
 import { busyCount, busyHint, isBusy } from '@/ui/state/busy';
 import { askConfirm } from '@/ui/state/confirm';
 import { useSignal } from '@/ui/state/signal';
 
-/** 顶栏的安装按钮，仅在浏览器确认可安装时出现 */
+/** 顶栏的安装按钮，仅在浏览器确认可安装、且尚未安装时出现 */
 export const InstallButton: FunctionComponent = () => {
   const [available, setAvailable] = useState(canInstall);
-  // 已安装为独立窗口时不再提示，否则用户会看到自己的应用里有个「安装自己」按钮
-  const [installed] = useState(isStandalone);
+  /*
+   * 已安装为独立窗口时不再提示，否则用户会看到自己的应用里有个「安装自己」按钮。
+   *
+   * 这里必须**订阅**而不是 `useState(isStandalone)` 读一次：
+   * 后者的值是挂载那一刻的快照，之后永不更新。实测（375px 真浏览器）：
+   * 装完后同一个标签页切进 standalone 模式，按钮仍在，点下去
+   * `promptInstall()` 没有可用事件、`return false`，界面一声不响。
+   * 用户看到的是「安装按钮点了没反应」，于是反复点。
+   *
+   * 初始值仍取 `isStandalone()` 是为了首帧就正确（订阅要等 effect 才生效，
+   * 用 `false` 打底会让已装用户看到按钮闪一下）。
+   */
+  const [installed, setInstalled] = useState(isStandalone);
 
   useEffect(() => onInstallAvailable(setAvailable), []);
+  useEffect(() => onStandaloneChange(setInstalled), []);
 
   if (installed || !available) return null;
 
@@ -28,11 +40,12 @@ export const InstallButton: FunctionComponent = () => {
       type="button"
       class="btn btn--ghost btn--sm"
       title="安装为桌面应用，可离线打开"
-      onClick={() => {
-        void promptInstall().then((accepted) => {
-          if (accepted) setAvailable(false);
-        });
-      }}
+      /*
+       * 点完不必自己判结果：事件一被消费，`promptInstall()` 就广播
+       * `available = false`，界面跟着收起来。用户选「取消」也一样 ——
+       * 那个事件确实已经用掉了，留着一个点了没反应的按钮才是问题。
+       */
+      onClick={() => void promptInstall()}
     >
       <svg
         width="16"

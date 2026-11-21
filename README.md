@@ -35,8 +35,8 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 106 个源文件、22,891 行（含 CSS 与测试） |
-| 产物规模 | 501 KB / 12 个文件，首屏 gzip 约 67 KB |
+| 代码规模 | 107 个源文件、23,193 行（含 CSS 与测试） |
+| 产物规模 | 508 KB / 12 个文件，首屏 gzip 约 69 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
 ---
@@ -670,13 +670,13 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 18 个文件、302 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 19 个文件、310 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-十六份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」、「这些脚本是不是真的在流水线里跑」和「起浏览器留下的临时目录收没收干净」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+十七份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」和「起浏览器留下的临时目录收没收干净」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 ```bash
 npm run verify:docs     # README 的记录 vs 仓库现状（需先 build）
@@ -694,6 +694,7 @@ npm run verify:entrypoints  # 命令行与 MCP Server：真跑这两个入口，
 npm run verify:ci       # 上面这些脚本是不是真的都在 CI 里跑：逐份回查 deploy.yml，缺一步就红
 npm run verify:temp     # 临时浏览器目录：谁建、谁收、收的时候有没有兜底，以及清理失败会不会把绿灯改成红灯
 npm run verify:unload   # 有操作在跑时关页会不会被拦、点「立即刷新」会不会先问（需 Chrome）
+npm run verify:install  # 装完之后顶栏的「安装」按钮会不会自己收起来（需 Chrome）
 ```
 
 `verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存清单、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
@@ -712,7 +713,9 @@ npm run verify:unload   # 有操作在跑时关页会不会被拦、点「立即
 
 这一轮还挖出第三个缺陷，属于「看起来实现了、其实一次都没生效」：`pendingUpdate` 原本是 `signal<(() => void) | null>`，而 `signal.set()` 把函数形态的入参当作**更新器立即调用**（`toasts` 与 `terminalLines` 的追加都依赖这个语义）。于是 `pendingUpdate.set(apply)` 在探测到新版本的那一刻就执行了 `apply()` —— 立刻 `postMessage('skip-waiting')` 并 `location.reload()`。「新版本已就绪」这条横幅从来没渲染过一次，README 4.7 与 5.14 承诺的「不自动接管、由用户决定何时刷新」被这行代码整个推翻，而界面上看不出任何异常，用户只会觉得「这站怎么自己刷了一下」。实测：`pendingUpdate.set(() => { applied += 1 })` 之后 `applied === 1`、`.update-banner` 在 DOM 里查不到。修法不是加注释，是改类型 —— 存 `{ apply }` 对象，让误用在编译期就过不去。静态那边由 `verify:copy` 第十七段（S 段）补四环：忙态是计数且释放幂等、外壳真的挂了守卫且两道都设、四个在途入口都登记且释放能在异常路径上执行、「立即刷新」在忙时必须先问且 `pendingUpdate` 不得存裸函数。四环各自单独打红过。
 
-四环里第三条的第一版判据是废的，值得记下来：它写的是「`finally` 块内出现任意一次「标识符加括号」」，而每个入口的 `finally` 里必然有 `setBusy(false)` 之类，于是**把释放调用整个删掉也照样全绿** —— 实测把 `TerminalView` 的 `releaseExec();` 改成 `void releaseExec;`，64 项全过、302 个用例全过。改按名字认之后还漏了第二次：`TerminalView` 有两处登记（`releaseCd` 与 `releaseExec`），只取第一处恰好是那处规矩的，第二处被摘掉仍然全绿。现在的判据是「每一个 `const X = markBusy(...)` 的 `X` 都必须在某个 `finally` 块内被调用」，四处入口逐个摘掉都能指名报红（报「终端：登记 true（2 处）/ finally 内没释放 releaseExec」）。**判据只认形状不认名字，就一定会在「同一文件里有多份」的写法上漏。**
+四环里第三条的第一版判据是废的，值得记下来：它写的是「`finally` 块内出现任意一次「标识符加括号」」，而每个入口的 `finally` 里必然有 `setBusy(false)` 之类，于是**把释放调用整个删掉也照样全绿** —— 实测把 `TerminalView` 的 `releaseExec();` 改成 `void releaseExec;`，64 项全过、当轮 302 个用例全过。改按名字认之后还漏了第二次：`TerminalView` 有两处登记（`releaseCd` 与 `releaseExec`），只取第一处恰好是那处规矩的，第二处被摘掉仍然全绿。现在的判据是「每一个 `const X = markBusy(...)` 的 `X` 都必须在某个 `finally` 块内被调用」，四处入口逐个摘掉都能指名报红（报「终端：登记 true（2 处）/ finally 内没释放 releaseExec」）。**判据只认形状不认名字，就一定会在「同一文件里有多份」的写法上漏。**
+
+`verify:install` 是这一轮新增的一份，守的是**「状态变了要有人通知界面」**。顶栏那个「安装为桌面应用」按钮读到两个状态：浏览器可不可安装、当前是不是已经装成独立窗口。两者都是「一辈子只变一次」的值，于是特别容易写成 `useState(fn)` —— 挂载那一刻求值一次，之后永不更新。这种写法完全合法、类型全对、ESLint 全过，只有时间轴能暴露它：用户装完应用、从桌面图标打开，顶栏仍挂着「安装」按钮，点下去 `promptInstall()` 没有可用事件、直接 `return false`，界面一声不响。用户看到的是「安装按钮点了没反应」，于是反复点。修法分两层：`core/pwa.ts` 补 `onStandaloneChange()`，把 `display-mode` 的 `change` 与 `appinstalled` 两条变化源汇到一个订阅（少听后者，Safari 的「添加到主屏幕」完全不改变当前标签页的模式，按钮永远不消失），`PwaPrompt.tsx` 的 `installed` 改为订阅态。查这一段时顺带挖出第二个同形缺陷：用户点了安装面板的「取消」之后事件已被消费，但界面那份 `available` 还停在 `true`，留下一个点了永远只会静默返回的死键 —— 修法是把三条变化路径（拿到事件 / 被消费 / 从菜单装完）收成唯一的广播出口 `emitInstall()`，抄漏的那条恰恰是「被消费」。探针六项实测：可安装时按钮出现、切进 standalone 后消失、退回浏览器模式后回来、派发 `appinstalled` 后消失、点「取消」后也消失；`Emulation.setEmulatedMedia` 对 `display-mode` 这个特性无效（实测 `matches` 恒为 false 且不派发 `change`），所以在页面脚本之前注入一层只接管该查询的 `matchMedia` 垫片 —— 被测量的仍是应用自己的订阅逻辑。静态那边由 `verify:copy` 第十八段补四环：订阅函数存在且两条变化源都挂在同一个函数里、按钮真的订阅它、可安装状态只有一个广播出口、事件被消费后必须广播。四环都不是「出现即通过」—— 前两版判据写成全文正则，被同文件里 `watchInstallPrompt` 内另一处同名写法蒙混过去（摘掉核心那条仍全绿），改成先按花括号配平抠出函数体、只在该函数体内匹配，四条反向探针才逐条打红。
 
 `verify:theme` 启动无头 Chrome 读取真实计算样式，检查所有非语义 token 的色度（确认没有混入彩色）、强调色方向（深色主题必须浅、浅色主题必须深）、以及全部前景 × 全部背景的对比度矩阵（80 对色，含终端配色、强调实底反色、控件描边与开关的 3:1 门槛）。加 `-- --markdown` 会额外打印两份可直接粘进文档的实测表格，数字全来自同一次测量，改完配色重跑一次即可，不必手抄。它此前一直写着「不进 CI —— 需要 Chrome 环境」，而这条理由从来没被验证过：下一份 `verify:layout` 同样起无头 Chrome，一样在 `ubuntu-latest` 上跑。真正的原因在脚本第 83 行 —— Chrome 路径被写死成 macOS 的 `/Applications/Google Chrome.app/...`，既不看 `CHROME_PATH` 也没有 Linux 候选路径，**放进去也启动不了**。于是「不适合进 CI」这个听起来合理的结论，掩盖了一个修得掉的缺陷：候选表补齐、与另外六份脚本同源之后，它现在就在 CI 里跑。
 
@@ -786,10 +789,10 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 触发 | 推送 `main` 分支，或在 Actions 页面手动触发 |
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
-| 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十五项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload`，共十六份，全部在 `build` 之后运行 |
+| 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十六项校验** → 上传 → 发布 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install`，共十七份，全部在 `build` 之后运行 |
 
-这十六份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这十七份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1108,13 +1111,13 @@ Webroit/
 
 | 产物 | 原始体积 | gzip | 说明 |
 |---|---|---|---|
-| `index-*.js` | 169.3 KB | 58.2 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
-| `index-*.css` | 44.8 KB | 7.9 KB | 五份样式表合并后 |
+| `index-*.js` | 175.4 KB | 60.0 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
+| `index-*.css` | 45.1 KB | 8.0 KB | 五份样式表合并后 |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB 传输层，连接时才加载 |
 | `index.html` | 2.2 KB | 1.1 KB | 含 PWA 元信息 |
 | 图标合计 | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **首屏合计** | **约 216 KB** | **约 67 KB** | JS + CSS + HTML，不含图标 |
-| **全量产物** | **501 KB** | **—** | `dist/` 12 个文件 |
+| **首屏合计** | **约 223 KB** | **约 69 KB** | JS + CSS + HTML，不含图标 |
+| **全量产物** | **508 KB** | **—** | `dist/` 12 个文件 |
 
 构建耗时 0.8 秒，模块数 180。类型检查 `tsc --noEmit` 零错误。
 
@@ -1451,7 +1454,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 102 个 `.ts` / `.tsx` 文件、0 处 `any`（含 18 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 103 个 `.ts` / `.tsx` 文件、0 处 `any`（含 19 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 
