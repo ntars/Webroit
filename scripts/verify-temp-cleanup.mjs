@@ -41,15 +41,24 @@
  * 退出码：0 全过；1 有不达标项
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { listLeftovers } from './lib/temp-profile.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS_DIR = join(ROOT, 'scripts');
 const MODULE = join(SCRIPTS_DIR, 'lib/temp-profile.mjs');
 const SELF = 'verify-temp-cleanup.mjs';
 const JSON_OUT = process.argv.includes('--json');
+/**
+ * `--strict`：磁盘上有残留就算失败。
+ *
+ * 只在 CI 的「跑完全部校验之后」那一步用 —— 那时磁盘状态就是本次运行的结论。
+ * 平时跑不加，因为历史遗留不该被算到这一次改动头上。
+ */
+const STRICT = process.argv.includes('--strict');
 
 const checks = [];
 const pass = (name, value) => checks.push({ ok: true, name, value });
@@ -271,6 +280,168 @@ if (existsSync(MODULE) && /process\.on\s*\(\s*['"]exit['"]/.test(readFileSync(MO
     '没有 process.on("exit")',
     '判据打红后会走 exit(1)，那一刻必须还有机会收尾',
   );
+}
+
+/* ─────────────── F. 兜底必须同时管进程与信号 ─────────────── */
+
+/*
+ * 这一段是本轮补的。E 段只问「有没有注册 exit 监听」，而这句话在
+ * 三种真实故障下都成立、却都救不了现场：
+ *
+ * 1. **只删不杀。** 目录被删掉的同一刻，Chrome 辅助进程还持有
+ *    `--user-data-dir` 往里头写，于是 18 个条目按原结构长回来。
+ *    实测两个 34–36 MB 的目录在原地留了 18 分钟，对应的无头 Chrome
+ *    主进程还活着 —— 而 E 段全绿。
+ * 2. **信号不进 exit。** `SIGINT`/`SIGTERM` 的默认行为是直接结束进程，
+ *    **不触发 `exit` 事件**。Ctrl-C 打断一轮八档视口的校验，
+ *    留下八个 `layout-*`；E 段同样全绿。
+ * 3. **只记得手头没删的。** `releaseProfile()` 成功后会把这个路径从待回收
+ *    集合里摘掉，可「删成功」不等于「没被重建」。于是复查通过之后
+ *    迟到的写入无人看管 —— 那一片 108–348 KB 的目录正是这么来的。
+ */
+if (existsSync(MODULE)) {
+  /*
+   * 这一段必须落在「剥注释、留字符串」的版本上。
+   *
+   * 第一版用了剥字符串的骨架，结果 `process.on('exit', …)` 里的 `'exit'`
+   * 变成一片空白，三条判据全红 —— 全是误报。教训同文件头：
+   * 判据误报比没有判据更坏，它教人忽略红灯。
+   */
+  const modRaw = stripComments(readFileSync(MODULE, 'utf8'));
+
+  /** 从某个函数/回调的起始位置配平大括号，取出整块（含嵌套） */
+  const blockFrom = (at) => {
+    const open = modRaw.indexOf('{', at);
+    if (open < 0) return '';
+    let depth = 0;
+    for (let i = open; i < modRaw.length; i++) {
+      if (modRaw[i] === '{') depth++;
+      else if (modRaw[i] === '}') {
+        depth--;
+        if (depth === 0) return modRaw.slice(open + 1, i);
+      }
+    }
+    return '';
+  };
+
+  // F1：兜底里必须杀进程，且杀的时机在删除之前
+  const exitAt = modRaw.indexOf("process.on('exit'");
+  const exitHandler = exitAt < 0 ? '' : blockFrom(exitAt);
+  const reclaimCall = /\breclaimSync\s*\(/.test(exitHandler);
+  const reclaimAt = modRaw.indexOf('function reclaimSync');
+  const reclaimBody = reclaimAt < 0 ? '' : blockFrom(reclaimAt);
+  const killAt = reclaimBody.indexOf('killProfileUsers(');
+  const sweepAt = reclaimBody.indexOf('sweepOnce(');
+  /*
+   * 顺序断言：`killProfileUsers` 必须在 `sweepOnce` 之前。
+   * 反了就等于「先删再杀」—— Chrome 辅助进程会在删掉之后
+   * 按原结构把 18 个条目写回来，这正是现场那两个 34 MB 目录的成因。
+   */
+  const killsThenSweeps = killAt >= 0 && sweepAt >= 0 && killAt < sweepAt;
+
+  if (reclaimCall && killsThenSweeps) {
+    pass('退出兜底先杀进程再删', 'reclaimSync 里 killProfileUsers 排在 sweepOnce 之前');
+  } else {
+    fail(
+      '退出兜底只删不杀',
+      reclaimCall
+        ? killAt < 0
+          ? 'reclaimSync 里没有 killProfileUsers'
+          : sweepAt < 0
+            ? 'reclaimSync 里没有 sweepOnce'
+            : 'killProfileUsers 排在 sweepOnce 之后（等于先删再杀）'
+        : 'exit 处理函数没调 reclaimSync',
+      'Chrome 辅助进程会在删掉之后按原结构把目录写回来——实测 15 份里 15 份如此',
+    );
+  }
+
+  // F2：信号也要收尾，且收完要把信号抛回去（不然进程挂在原地不退）
+  const sigHandled = /for\s*\(\s*const\s+signal\s+of\s*\[[^\]]*SIGINT[^\]]*\]\s*\)/.test(modRaw);
+  const reRaised = /process\.kill\(\s*process\.pid\s*,\s*signal\s*\)/.test(modRaw);
+  if (sigHandled && reRaised) {
+    pass('信号中断也收尾', 'SIGINT/SIGTERM/SIGHUP 收完再抛回给自己');
+  } else {
+    fail(
+      sigHandled ? '信号收尾后没有退出' : '信号中断未收尾',
+      sigHandled ? '缺 process.kill(process.pid, signal)' : '没有 SIGINT/SIGTERM 处理',
+      'SIGINT 默认结束进程且不触发 exit；收完不重抛，进程会挂住',
+    );
+  }
+
+  // F3：台账必须只增不减，否则迟到的重建无人看管
+  const everCreatedUsed =
+    /everCreated\s*\.\s*add\s*\(/.test(modRaw) && /for\s*\(\s*const\s+dir\s+of\s+everCreated\s*\)/.test(modRaw);
+  const everDeleted = /everCreated\s*\.\s*delete\s*\(/.test(modRaw);
+  if (everCreatedUsed && !everDeleted) {
+    pass('已删目录仍在看管之内', 'everCreated 只增不减，退出时逐个复查');
+  } else {
+    fail(
+      '删成功就撒手不管了',
+      everDeleted ? 'everCreated 会被 delete' : '没有 everCreated 全量台账',
+      '删成功不等于没被重建；摘掉看管之后迟到的写入就没人管了',
+    );
+  }
+
+  // F4：删不掉必须说出来，不能默默留下
+  if (/console\.warn\s*\(/.test(exitHandler)) {
+    pass('残留会报出来', '退出兜底里有 warn 路径');
+  } else {
+    fail(
+      '残留默默不吭声',
+      'exit 处理函数里没有 console.warn',
+      '两个 34 MB 目录就是这样在「全绿」下躺了 18 分钟',
+    );
+  }
+}
+
+/* ─────────────── G. 磁盘是最终证据 ─────────────── */
+
+/*
+ * 前六段全部审源码写法，因此**残留 17 个目录时它们照样全绿** ——
+ * 这就是本轮最反讽的一点：守临时目录的脚本，看着 17 个目录说没事。
+ *
+ * 所以加这一条，直接看磁盘。
+ *
+ * 为什么不一上来就报红：上一轮的残留可能是别的机器状态、别的分支、
+ * 甚至人手动跑探针留下的，把历史包袱算到这次改动头上就是误报。
+ * 判据只做两件事：数出来、说清楚；真红不红交给 `verify-temp-cleanup --strict`
+ * 在 CI 的「跑完之后」那一步判 —— 那一刻磁盘状态就是本次运行的结论。
+ */
+const leftovers = listLeftovers();
+const totalBytes = leftovers.reduce((sum, dir) => {
+  try {
+    const walk = (p) => {
+      let n = 0;
+      for (const entry of readdirSync(p, { withFileTypes: true })) {
+        const full = join(p, entry.name);
+        if (entry.isDirectory()) n += walk(full);
+        else {
+          try {
+            n += statSync(full).size;
+          } catch {
+            // 文件刚被删掉，跳过
+          }
+        }
+      }
+      return n;
+    };
+    return sum + walk(dir);
+  } catch {
+    return sum;
+  }
+}, 0);
+const mb = (totalBytes / 1024 / 1024).toFixed(1);
+
+if (leftovers.length === 0) {
+  pass('磁盘上没有残留目录', '系统临时目录下 webroit-* 计数为 0');
+} else {
+  // 默认只报告（不红），`--strict` 时才算失败
+  const note = `${leftovers.length} 个目录、合计 ${mb} MB`;
+  if (STRICT) {
+    fail('磁盘上仍有残留目录', note, '跑完之后应该一个都不剩；逐个看是否漏了 teardown');
+  } else {
+    pass('磁盘残留已清点', `${note}（历史遗留；--strict 时才算失败）`);
+  }
 }
 
 /* ─────────────── 输出 ─────────────── */

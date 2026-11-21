@@ -129,7 +129,8 @@ function bootstrap(): void {
 
   // PWA：注册离线能力，并把「有新版本」交给界面提示，不自动刷新
   watchInstallPrompt();
-  registerServiceWorker((apply) => pendingUpdate.set(apply));
+  // 包一层对象：裸函数会被 signal 当成更新器立刻执行，等于自动刷新
+  registerServiceWorker((apply) => pendingUpdate.set({ apply }));
 
   // 全局兜底要早于挂载：挂载期的异常同样需要被记录
   watchGlobalErrors();

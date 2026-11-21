@@ -2198,6 +2198,170 @@ if (
   }
 }
 
+/* ─────────────── S. 会丢现场的那两条路必须问一句 ─────────────── */
+
+/*
+ * R 段守的是「批量能不能停下来」，S 段守的是「已经跑起来之后，
+ * 别让一次误触把现场抹掉」。
+ *
+ * 这一段的由来是一个被 README 承诺、却从未实现的东西：
+ * README 15.1 第 1 条把「刷新或关闭页面即断开设备」列为架构性限制，
+ * 应对一栏写着「**界面明示**」。而在这一轮之前，全仓 `beforeunload`
+ * 命中数是 0 —— 界面从未明示过，用户是在丢掉一次 2 GB 传输之后才知道的。
+ *
+ * 同一批缺陷还有第二处，更隐蔽：`UpdateBanner` 的「立即刷新」直接调
+ * `onApply`，也就是直接 `location.reload()`。它的注释写着「不使用自动刷新：
+ * 用户可能正在跑一条耗时命令」——防住了自己刷，没防住让人误点刷。
+ *
+ * 而查这一段时又挖出第三处，属于「看起来实现了、其实一次都没生效」：
+ * `pendingUpdate` 是 `signal<(() => void) | null>`，`signal.set()` 把
+ * 函数形态的入参当作更新器**立即调用**，于是 `pendingUpdate.set(apply)`
+ * 在探测到新版本的那一刻就执行了 `apply()` —— 页面自己 reload，
+ * 「新版本已就绪」这条横幅从来没渲染过一次。
+ *
+ * 所以断四条，一条守一层：
+ *   1. 忙态是**计数**且释放幂等（用布尔会在多任务并行时提前放开）
+ *   2. 外壳真的挂了离开守卫，且守卫里 `preventDefault` 与 `returnValue` 都在
+ *   3. 四个在途入口都登记了，且都在 `finally` 里释放（漏释放 = 永久白问）
+ *   4. 「立即刷新」在忙时必须先问，且 `pendingUpdate` 不得存裸函数
+ */
+
+const sBusy = codeOf('src/ui/state/busy.ts');
+const sGuard = codeOf('src/ui/hooks/use-unsaved-guard.ts');
+const sApp = codeOf('src/ui/App.tsx');
+const sPwa = codeOf('src/ui/components/PwaPrompt.tsx');
+const sAppState = codeOf('src/ui/state/app-state.ts');
+const sToolCard = codeOf('src/ui/components/ToolCard.tsx');
+const sTerminal = codeOf('src/ui/views/TerminalView.tsx');
+
+if (!sBusy || !sGuard || !sApp || !sPwa || !sAppState || !sToolCard || !sTerminal || !rAppsView || !rVendorView) {
+  fail(
+    '离开守卫接线',
+    '九份源码缺一份',
+    '全都要',
+    '缺文件时断言必然假通过，宁可报红也不静默跳过',
+  );
+} else {
+  /* 环 1：计数而不是布尔，且释放幂等 */
+  const counted = /busyCount\.set\(\(count\)\s*=>\s*count\s*\+\s*1\)/.test(stripComments(sBusy));
+  const idempotent = /if\s*\(released\)\s*return/.test(stripComments(sBusy));
+  const clamped = /Math\.max\(0,\s*count\s*-\s*1\)/.test(stripComments(sBusy));
+
+  if (!counted || !idempotent || !clamped) {
+    fail(
+      '忙态计数与幂等释放',
+      `计数 ${counted} / 幂等 ${idempotent} / 不为负 ${clamped}`,
+      '计数只增不覆盖，release 重复调用只减一次，且不出现负数',
+      '用布尔时后结束的那件会把还在跑的那件提前放开；减到负数则 isBusy 恒假，守卫静默失效',
+    );
+  } else {
+    pass('忙态计数与幂等释放', '计数 + 幂等 + 不低于 0');
+  }
+
+  /* 环 2：守卫真的挂在 window 上，且两道都设 */
+  const sGuardCode = stripComments(sGuard);
+  const listens = /window\.addEventListener\(\s*'beforeunload'/.test(sGuardCode);
+  const prevents = /event\.preventDefault\(\)/.test(sGuardCode);
+  const returns = /event\.returnValue\s*=/.test(sGuardCode);
+  const onlyWhenBusy = /if\s*\(!isBusy\(\)\)\s*return/.test(sGuardCode);
+  const mounted = /useUnsavedGuard\(\)/.test(stripComments(sApp));
+
+  if (!listens || !prevents || !returns || !onlyWhenBusy || !mounted) {
+    fail(
+      '离开守卫接线',
+      `监听 ${listens} / preventDefault ${prevents} / returnValue ${returns} / 仅忙时 ${onlyWhenBusy} / 外壳已挂 ${mounted}`,
+      '五条同时成立',
+      '只 preventDefault 在部分内核上被视为「没有未保存更改」；不判忙则每次关页都白问一句，用户很快学会无脑点离开',
+    );
+  } else {
+    pass('离开守卫接线', 'beforeunload + preventDefault + returnValue + 仅忙时 + 外壳已挂');
+  }
+
+  /*
+   * 环 3：四个在途入口都登记，且都在 `finally` 里释放。
+   *
+   * 「登记了但没释放」比完全不登记更坏：计数泄漏之后 `isBusy()` 永久为真，
+   * 关页时每次都问 —— 用户三次之后就形成「无条件点离开」的肌肉记忆，
+   * 那时真在传文件也拦不住了。所以释放的位置必须能在异常路径上执行到，
+   * 也就是 `finally` 里。判据按「markBusy 的返回值在 finally 块内被调用」认。
+   */
+  const entries = [
+    ['工具卡片', sToolCard],
+    ['终端', sTerminal],
+    ['应用列表', rAppsView],
+    ['品牌专区', rVendorView],
+  ];
+  const missingRelease = [];
+  for (const [label, code] of entries) {
+    const body = stripComments(code);
+    if (!/markBusy\(/.test(body)) {
+      missingRelease.push(`${label}：未登记`);
+      continue;
+    }
+    /*
+     * 释放的形状：每一个 `const <名字> = markBusy(...)` 的**同一个名字**
+     * 都必须在某个 `finally` 块内被调用。
+     *
+     * 这里连着踩过两个坑，都记在下面，免得下次又改回去：
+     *
+     * 1. 上一版是 `/finally\s*\{[\s\S]{0,220}?\w+\(\);/` —— 只要 finally 里
+     *    出现任何一次「标识符加括号」就通过。而每个入口的 finally 里必然有
+     *    `setRunning(false)` / `setBusy(false)` / `setBusy(null)`，于是
+     *    **把释放调用整个删掉也照样全绿**。实测：把 `TerminalView` 的
+     *    `releaseExec();` 改成 `void releaseExec;`，`verify:copy` 64 项仍全过、
+     *    `npm test` 302 用例仍全过 —— 一条什么都不守的判据。
+     * 2. 改按名字认之后仍漏：`TerminalView` 有**两处**登记（`releaseCd` 与
+     *    `releaseExec`），只取第一处 `exec` 得到的是前者，它老老实实在
+     *    finally 里被调用，于是第二处被摘掉仍然全绿。同一个文件里登记几次
+     *    就要认几次，只认一次等于只守了一半。
+     */
+    const binds = [...body.matchAll(/const\s+(\w+)\s*=\s*markBusy\(/g)].map((m) => m[1]);
+    const registered = binds.length > 0;
+    const finallyBlocks = body.match(/finally\s*\{[\s\S]{0,400}?\n\s{0,8}\}/g) ?? [];
+    const leaked = binds.filter(
+      (name) => !finallyBlocks.some((block) => new RegExp(`(^|[^\\w.])${name}\\s*\\(\\s*\\)`).test(block)),
+    );
+    const releasedInFinally = registered && leaked.length === 0;
+    if (!registered || !releasedInFinally) {
+      missingRelease.push(
+        `${label}：登记 ${registered}${registered ? `（${binds.length} 处）` : ''}${
+          leaked.length > 0 ? ` / finally 内没释放 ${leaked.join('、')}` : ''
+        } / finally 内释放 ${releasedInFinally}`,
+      );
+    }
+  }
+
+  if (missingRelease.length > 0) {
+    fail(
+      '在途入口登记与释放',
+      missingRelease.join('；'),
+      '四个入口都登记，且释放能在异常路径上执行',
+      '计数泄漏会让守卫永久生效，用户学会无脑点离开',
+    );
+  } else {
+    pass('在途入口登记与释放', '工具卡片 / 终端 / 应用列表 / 品牌专区 四处齐');
+  }
+
+  /* 环 4：立即刷新在忙时先问；pendingUpdate 不得存裸函数 */
+  const pwaCode = stripComments(sPwa);
+  const guarded = /if\s*\(!isBusy\(\)\)/.test(pwaCode) && /await\s+askConfirm\(/.test(pwaCode);
+  const subBusy = /useSignal\(busyCount\)/.test(pwaCode);
+  const boxed = /signal<\{\s*apply:\s*\(\)\s*=>\s*void\s*\}\s*\|\s*null>/.test(
+    stripComments(sAppState),
+  );
+
+  if (!guarded || !subBusy || !boxed) {
+    fail(
+      '立即刷新的在途门槛',
+      `忙时先问 ${guarded} / 订阅计数 ${subBusy} / 更新存对象 ${boxed}`,
+      '三条同时成立',
+      'pendingUpdate 存裸函数会被 signal 当成更新器立刻执行，横幅一次都不渲染、页面自己 reload',
+    );
+  } else {
+    pass('立即刷新的在途门槛', '忙时 askConfirm + 订阅计数 + 更新存对象');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

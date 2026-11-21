@@ -180,6 +180,15 @@ jobs:
         # 放在 build:cli 之后，因为它读 bin/ 里的真实产物。
         run: npm run verify:entrypoints
 
+      - name: 校验离开守卫
+        # README 15.1 承诺「刷新或关闭页面即断开设备」这件事要「界面明示」，
+        # 而在这一轮之前全仓 beforeunload 命中数是 0。这一步真跑浏览器：
+        # 空闲时不拦、在途时拦、多件并行结束一件仍拦、全部结束回到空闲，
+        # 以及「立即刷新」在途时弹确认且选取消后页面没被刷新。
+        # 顺带守住一个更隐蔽的坑：pendingUpdate 存裸函数会被 signal 当更新器
+        # 立刻执行 —— 表现是横幅一次都不渲染、页面自己 reload。
+        run: npm run verify:unload
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 

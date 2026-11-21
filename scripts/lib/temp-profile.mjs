@@ -47,6 +47,23 @@ export const PREFIX = 'webroit-';
 const live = new Set();
 
 /**
+ * 本轮建过的全部目录，`releaseProfile()` 成功之后也**不**移除。
+ *
+ * 为什么不能只靠 `live`：回收成功不等于目录真的没了。Chrome 的辅助进程
+ * （crashpad、组件更新器、写 `VariationsSeedV2` 的那几个）会在主进程退出后
+ * 再撑一会儿，把 18 个条目按原结构写回来 —— 实测 15 份 profile 里 15 份如此。
+ *
+ * `releaseProfile()` 已经做了「删完再等 200ms 复查」，但还是会漏：复查通过
+ * 之后仍可能有更迟的写入。一旦它把 dir 从 `live` 里摘掉，就再没人看管这个路径，
+ * 于是退出兜底也扫不到它 —— 这正是 20:32–20:36 那轮全量校验留下一片
+ * 108–348 KB 目录、而每份脚本的退出码都是 0 的原因。
+ *
+ * 所以另存一份只增不减的台账，退出时对**每一个**路径复查一次。
+ * 开销可忽略：退出那一刻只剩几十次 `existsSync`，而它换掉的是「跑完全绿但满地垃圾」。
+ */
+const everCreated = new Set();
+
+/**
  * 建一个唯一命名的临时目录。
  *
  * @param {string} tag 用途标签，出现在目录名里，残留时一眼看出是谁留下的
@@ -55,6 +72,7 @@ const live = new Set();
 export function createProfile(tag) {
   const dir = mkdtempSync(join(tmpdir(), `${PREFIX}${tag}-`));
   live.add(dir);
+  everCreated.add(dir);
   return dir;
 }
 
@@ -155,24 +173,42 @@ export function killProfileUsers(dir) {
  * 4. **失败只 warn**：校验脚本的退出码是判据的结论，不是磁盘状态。
  *    让清理把绿灯改成红灯，等于用噪声掩盖真结论 —— 那正是本模块存在的原因。
  *
+ * **为什么重试预算要这么大（8 秒、16 轮）：**
+ *
+ * 实测压测出来的：连跑三轮同一份探针，前三轮里总有一轮留下一个 18 条目的目录。
+ * 而那个目录 `ps` 查不到任何进程占用、一条 `rm -rf` 就删掉了 ——
+ * 说明不是「删不掉」，是**删早了**：Chrome 冷启动退出时仍在刷
+ * `VariationsSeedV2`、`segmentation_platform` 那几份，`rmdir` 撞上
+ * `ENOTEMPTY`，而旧的 3 秒预算在冷启动那一轮刚好用完。
+ *
+ * 代价可接受：探针本来就要跑十几秒，多等两秒换来「跑完不留渣」。
+ *
  * @param {string} dir
  * @param {{ timeout?: number }} [options]
  * @returns {Promise<boolean>} 是否删干净了
  */
-export async function releaseProfile(dir, { timeout = 3000 } = {}) {
+export async function releaseProfile(dir, { timeout = 8000 } = {}) {
   live.delete(dir);
   if (!dir) return true;
 
   const deadline = Date.now() + timeout;
   // 至少走一轮「杀 → 删 → 等 → 复查」，即便目录此刻不存在（可能已被上一轮删掉又被建回）
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < 16; round++) {
     killProfileUsers(dir);
     if (existsSync(dir)) sweepOnce(dir);
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 150));
     if (!existsSync(dir)) {
-      // 再等一轮确认没有迟到写入把目录建回来
-      await new Promise((r) => setTimeout(r, 200));
-      if (!existsSync(dir)) return true;
+      /*
+       * 再等两轮确认没有迟到写入把目录建回来。
+       *
+       * 一轮 200ms 在冷启动那一轮不够：实测删掉之后仍有目录被重建回 18 个条目。
+       * 改成两轮、共 500ms，并且第二轮之后还要再看一眼。
+       */
+      await new Promise((r) => setTimeout(r, 250));
+      if (!existsSync(dir)) {
+        await new Promise((r) => setTimeout(r, 250));
+        if (!existsSync(dir)) return true;
+      }
     }
     if (Date.now() > deadline) break;
   }
@@ -222,13 +258,105 @@ export function listLeftovers() {
   }
 }
 
-/*
+/**
+ * 同步睡一会儿。
+ *
+ * `releaseProfile()` 里的「杀 → 等 → 删」靠 `await` 排队，而 `exit` 事件里
+ * 只允许同步操作，await 在这时已经不会再被调度。用一个共享内存做阻塞等待，
+ * 是唯一既同步、又不烧 CPU 的办法。
+ *
+ * 为什么非等不可：`SIGKILL` 返回不代表进程已消失，内核还要收尸、释放文件句柄。
+ * 紧接着 `rmSync` 会拿到 `ENOTEMPTY`；更坏的是它稍后仍把目录按原结构写回来。
+ *
+ * @param {number} ms
+ */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+/**
+ * 同步回收一个目录，照 `releaseProfile()` 的顺序，只是不能 await。
+ *
+ * 只在 `exit` 事件与信号处理里用：那一刻事件循环已经停止调度，
+ * `await` 出去的续体永远不会被调用，所以整段必须是同步的。
+ *
+ * @param {string} dir
+ */
+function reclaimSync(dir) {
+  // 三轮：正常一轮就够，留三轮是因为辅助进程可能正在 fork，杀完又冒出来
+  for (let round = 0; round < 3; round++) {
+    killProfileUsers(dir);
+    sleepSync(150);
+    if (existsSync(dir) && !sweepOnce(dir)) continue;
+    // 删掉之后还要确认一次：迟到写入会把目录按原结构建回来
+    sleepSync(150);
+    if (!existsSync(dir)) return true;
+  }
+  return false;
+}
+
+/**
  * 进程退出兜底。
  *
  * 任何一条 `process.exit()` 路径（包括判据打红后的 exit(1)、
  * 以及上方那些 `if (!CHROME) process.exit(1)` 的提前退出）都会走到这里。
- * 同步删、失败不吭声 —— 这一刻已经没有机会再 await，也不该改退出码。
+ * 同步做、失败不吭声 —— 这一刻已经没有机会再 await，也不该改退出码。
+ *
+ * **必须先杀进程再删，不能只删。** 这一条是实测补上的：
+ *
+ * `probe-unload.mjs` 顶层的 await 一旦抛出（本轮两次崩在
+ * `Cannot read properties of null (reading 'click')` 与导入名写错），
+ * 那行 `await teardown(...)` 根本走不到，进程被 Node 直接结束。旧版本这里
+ * 只调 `sweepOnce()`，于是：
+ *
+ *   - Chrome 主进程没人结束，继续持有 `--user-data-dir` 往目录里写；
+ *   - 删除先失败（`ENOTEMPTY`），或被它按原结构重建回来。
+ *
+ * 实测留痕：两个 `webroit-probe-unload-*` 目录各 34–36 MB、18 个条目，
+ * 对应的两个无头 Chrome 主进程在崩溃 18 分钟后仍然活着。而
+ * `verify-temp-cleanup` 的七项判据全绿 —— 它审的是写法，不是结果。
  */
 process.on('exit', () => {
-  for (const dir of live) sweepOnce(dir);
+  const stubborn = [];
+  for (const dir of everCreated) {
+    // 已经被 releaseProfile 删干净的路径不在磁盘上，`reclaimSync` 会很快返回
+    if (!reclaimSync(dir) && existsSync(dir)) stubborn.push(dir);
+  }
+  /*
+   * 残留要说出来，不能默默留下。
+   *
+   * 这一句是这次补的：上一版删不掉时不吭声，于是两个 34 MB 的目录
+   * 在「全绿」的结论下躺了 18 分钟，直到清点临时目录才发现。
+   * 退出码仍然不动 —— 那是判据的结论；但磁盘状态必须有人知道。
+   */
+  if (stubborn.length > 0) {
+    console.warn(
+      `[temp-profile] 退出时仍有 ${stubborn.length} 个目录没删掉，可手动处理：\n${stubborn
+        .map((dir) => `  ${dir}`)
+        .join('\n')}`,
+    );
+  }
 });
+
+/**
+ * 被信号打断时也走同一套回收。
+ *
+ * 这是上一条漏掉的另一半：`SIGINT`/`SIGTERM` 的默认行为是直接结束进程，
+ * **不触发 `exit` 事件**。所以 Ctrl-C 打断一轮校验，Chrome 与目录都会留下 ——
+ * 那 10 个 `layout-*` 正是这么来的（八档视口跑到一半被叫停，
+ * 实测八个目录的时间戳集中在同一分钟）。
+ *
+ * 收完必须把信号重新抛给自己：注册监听器就等于接管了默认行为，
+ * 不重新抛，进程会挂在那里不退。
+ *
+ * 为什么用「摘掉监听器再自杀」而不是 `process.exit(130)`：
+ * 退出码是判据的结论，不是清理模块的职责 —— 这里只是把打断原样传下去，
+ * 让内核按惯例给出 128 + 信号编号。写死一个数字等于替调用方做决定。
+ */
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    for (const dir of everCreated) reclaimSync(dir);
+    process.removeAllListeners(signal);
+    process.kill(process.pid, signal);
+  });
+}
