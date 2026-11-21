@@ -26,6 +26,7 @@
 
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,8 +80,31 @@ const server = createServer(async (req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const port = server.address().port;
 
-const CHROME =
-  process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+/*
+ * Chrome 路径与另外六份浏览器类脚本保持同一张候选表。
+ *
+ * 原来这里只认 macOS 的绝对路径，理由是「需要 Chrome 环境，不便放进 CI」——
+ * 但这个理由站不住：`verify:layout` / `verify:hydrate` / `verify:term` 同样
+ * 起无头 Chrome，都在 `ubuntu-latest` 上跑得好好的，因为那份候选表里列了
+ * `/usr/bin/google-chrome`。所以真正的原因不是「CI 里跑不了浏览器」，
+ * 而是这一处写死了 macOS 路径，放进去也启动不了。
+ *
+ * 找不到时明确报错退出 1，不静默跳过：本轮要防的正是
+ * 「没跑」被当成「没问题」。
+ */
+const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+].filter(Boolean);
+const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
+if (!CHROME) {
+  console.error(
+    `找不到 Chrome。已试过：\n${CHROME_CANDIDATES.join('\n')}\n可用 CHROME_PATH 指定。`,
+  );
+  process.exit(1);
+}
 
 /** 取一个分区的计算样式快照 */
 async function inspect(theme) {
