@@ -489,6 +489,10 @@ export const App: FunctionComponent = () => {
         </header>
 
         <div class="content">
+          <div class="section-label" aria-hidden="true">
+            <span class="section-label__index">SYS / 01</span>
+            <span>当前分区</span>
+          </div>
           <UpdateBanner onApply={updateHandler?.apply ?? null} />
           {/*
             未连接时在内容区顶部放一条窄提示，而不是把整屏换成连接引导。

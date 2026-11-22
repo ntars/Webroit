@@ -36,8 +36,8 @@ if (!CHROME) {
 
 /* ── 起 vite dev ── */
 const vite = spawn(
-  join(ROOT, 'node_modules/.bin/vite'),
-  ['--port', '5199', '--strictPort', '--host', '127.0.0.1'],
+  process.execPath,
+  [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', '5199', '--strictPort', '--host', '127.0.0.1'],
   { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 
@@ -62,6 +62,8 @@ const child = spawn(
   CHROME,
   [
     '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
     '--remote-debugging-port=0',
     '--no-first-run',
     '--no-default-browser-check',

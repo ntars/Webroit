@@ -35,8 +35,8 @@
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 114 source files, 24,549 lines (CSS and tests included) |
-| Artifact size | 511 KB across 12 files; first paint roughly 70 KB gzipped |
+| Code size | 114 source files, 24,823 lines (CSS and tests included) |
+| Artifact size | 516 KB across 12 files; first paint roughly 71 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
 ---
@@ -502,6 +502,8 @@ Backgrounds, text, borders and the accent colour all come from a neutral grey sc
 | Control border | `#7c7c7c` | `#838383` |
 | Accent (solid) | `#ececec` with `#191919` text | `#191919` with `#ffffff` text |
 
+The visual language stays inside the black/white/grey constraint while aiming for a flat, futuristic feel: a very low-contrast dot grid supplies atmosphere only, titles and sections use geometric marks such as diamonds, rails and corner ticks, and hierarchy comes from 11px tracked labels, weight and whitespace rather than neon colours, glass blur or heavy shadows. Decorative layers are all `pointer-events: none` and animations respect `prefers-reduced-motion`.
+
 Two trade-offs:
 
 1. **The accent colour is itself grey.** In dark mode the accent is light grey with dark text; in light mode it inverts. Buttons, selection states and progress bars get their focus from this inversion, not from blue.
@@ -704,6 +706,8 @@ npm run preview    # preview the build output locally
 ### 7.3a Consistency Checks
 
 Twenty-two scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 26 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+
+These scripts start Vite and Vitest with the current Node interpreter instead of relying on a `node_modules/.bin/*` shebang: when several Node installations exist, the shebang can pick one whose signature is incompatible with a native dependency, crashing the check before the first assertion. Browser probes also pass `--no-sandbox --disable-gpu`; CI Linux and some local environments do not need or permit another browser subprocess sandbox, and the checks only read the page and DevTools protocol.
 
 ```bash
 npm run verify:docs     # README's claims vs the repo (run after build)
@@ -1129,12 +1133,12 @@ Measurement environment: macOS 15 / Apple Silicon, Node.js 22.22.2, Vite 7.3.8, 
 | Artifact | Raw size | gzip | Notes |
 |---|---|---|---|
 | `index-*.js` | 177.8 KB | 60.8 KB | Required for first paint: Preact, tool registry, all services and views |
-| `index-*.css` | 45.6 KB | 8.1 KB | Five stylesheets merged |
+| `index-*.css` | 50.5 KB | 8.9 KB | Five stylesheets merged |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB transport layer, loaded on connect |
 | `index.html` | 2.2 KB | 1.1 KB | Includes PWA metadata |
 | Icons total | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **First paint total** | **about 226 KB** | **about 70 KB** | JS + CSS + HTML, excluding icons |
-| **Full artifact** | **511 KB** | **—** | 12 files in `dist/` |
+| **First paint total** | **about 231 KB** | **about 71 KB** | JS + CSS + HTML, excluding icons |
+| **Full artifact** | **516 KB** | **—** | 12 files in `dist/` |
 
 Build time 0.8 seconds, 180 modules. Type checking via `tsc --noEmit` reports zero errors.
 

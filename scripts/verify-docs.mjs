@@ -135,8 +135,11 @@ function testStats() {
   const out = join(tmpdir(), `webroit-vitest-${process.pid}.json`);
   try {
     execFileSync(
-      join(ROOT, 'node_modules/.bin/vitest'),
-      ['run', '--reporter=json', `--outputFile=${out}`],
+      // 复用当前 Node 解释器，而不是 .bin 里的 #!/usr/bin/env node。
+      // 本机存在多个 Node 版本时，后者可能挑到一个与原生依赖签名不兼容的版本；
+      // CI 的 Node 20 与本地工具链都应保持「谁启动校验、谁运行测试」。
+      process.execPath,
+      [join(ROOT, 'node_modules/vitest/vitest.mjs'), 'run', '--reporter=json', `--outputFile=${out}`],
       { cwd: ROOT, stdio: 'pipe' },
     );
     const report = JSON.parse(readFileSync(out, 'utf8'));
