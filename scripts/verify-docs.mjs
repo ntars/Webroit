@@ -568,6 +568,45 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
     } else {
       pass('README 9.2 入口描述', '中英文均点名齿轮按钮');
     }
+
+    /*
+     * 主题按钮的文档承诺必须与实现同形。
+     *
+     * 为什么这一条进 verify:docs 而不只在 verify-copy：README 5.11 现在写了
+     * 一条可观察的承诺 ——「点一次必须翻转」「图标指向点完会变成的样子」。
+     * 承诺写进文档就有被读者当契约的可能，而契约自己得有人守。
+     * verify:copy 守的是实现形状（函数存在、接线正确），这里守的是
+     * **文档里说的那三条与代码里的那三条是同一件事**：
+     *   1. 文档写了「屏幕当前颜色的反面」这一约束，代码里就必须有 resolveTheme 推导
+     *   2. 文档写了 14 项探针，package.json 与 CI 里就得真的有 verify:toggle
+     * 文档写了却没人跑，是最坏的一种：读者以为有保障。
+     */
+    const docClaimsFlip = /点一次纹丝不动|屏幕当前颜色的反面/.test(readme);
+    const docClaimsProbe = /`verify:toggle`（真浏览器 (\d+) 项）/.exec(readme);
+    const applied = /export function nextThemeOnToggle\s*\(/.test(
+      existsSync(join(ROOT, 'src/ui/theme/apply.ts'))
+        ? readFileSync(join(ROOT, 'src/ui/theme/apply.ts'), 'utf8')
+        : '',
+    );
+    const pkgScripts = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts ?? {};
+    const hasToggleScript = typeof pkgScripts['verify:toggle'] === 'string';
+
+    if (!docClaimsFlip) {
+      fail('README 5.11 主题按钮承诺', '写明「点一次必须翻转」', '未写', '承诺不写进文档，读者无从判断这是有意为之');
+    } else if (!applied) {
+      fail('README 5.11 主题按钮承诺', 'apply.ts 有 nextThemeOnToggle', '缺失', '文档承诺了这一条，代码里却没有对应实现');
+    } else if (!docClaimsProbe) {
+      fail(
+        'README 5.11 探针声明',
+        '写明 verify:toggle 项数',
+        '未写',
+        '写了承诺不写谁在守，读者会以为没人守',
+      );
+    } else if (!hasToggleScript) {
+      fail('README 5.11 探针声明', 'package.json 有 verify:toggle', '缺失', '文档点名了这个脚本，脚本却不存在');
+    } else {
+      pass('README 5.11 主题按钮承诺', `文档与实现同形，探针 ${docClaimsProbe[1]} 项已接线`);
+    }
   }
 }
 

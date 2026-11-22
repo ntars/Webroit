@@ -3043,6 +3043,148 @@ function functionBodyOf(code, name) {
   }
 }
 
+/* ─────────────── Y. 「点一下会变成什么」必须从屏幕现状推导，不能从偏好字面值 ─────────────── */
+
+/*
+ * 这一段守的是「一个按钮按下去，屏幕到底变不变」。
+ *
+ * 实况（T-043，1024×768 真浏览器 10 项判据，4 红）：
+ * 顶栏主题按钮写的是一行三元表达式
+ *   `updatePreferences({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })`
+ * 读的是**偏好值**，而屏幕上实际是深是浅由 `data-theme` 决定。两者在
+ * `auto` 下不相等：偏好说「跟着系统」，屏幕的颜色由系统说了算。
+ *
+ * 于是默认偏好 `auto` + 系统深色时（大多数人第一次打开的状态）：
+ * `auto` 不等于 `dark`，算出 `dark` → 解析仍是深色 → **界面一像素不差**。
+ * 用户再点第二次才变浅，心智模型「点一次换一次」在这里断了一次。
+ *
+ * 同一行还带出两个次生问题：
+ *   图标按偏好画 —— 深色屏幕上挂着月亮，含义正是屏幕当前的样子，
+ *   没有任何理由去点它；且按钮只有 `title`，读屏拿到的是「按钮」，
+ *   而这个按钮换的是整屏配色。
+ *
+ * 断五环：
+ *   1. 推导函数存在，且判据基于 `resolveTheme(...)` 而非模式字面值
+ *   2. 屏幕上现在的颜色有广播源（`auto` 下系统配色变了按钮要跟着重渲染）
+ *   3. 点击真的走推导函数 —— 写着却没人调用是典型假通过
+ *   4. 图标与文案由渲染主题推导，不再读 `prefs.theme`
+ *   5. 按钮对读屏有名字（`aria-label`，不能只有 `title`）
+ */
+
+{
+  const applySrc = codeOf('src/ui/theme/apply.ts') ?? '';
+  const appSrc = codeOf('src/ui/App.tsx') ?? '';
+
+  /* 环 1：推导函数基于 resolveTheme，不基于字面值比较 */
+  const hasNext = /export function nextThemeOnToggle\s*\(/.test(applySrc);
+  const nextBody = functionBodyOf(applySrc, 'nextThemeOnToggle') ?? '';
+  /*
+   * 反向禁令：推导里不许出现 `mode === 'dark'` 这种字面值比较。
+   *
+   * 这正是被修掉的那个缺陷的写法。它类型正确、lint 干净、构建也过 ——
+   * 只有在 `auto` + 系统深色这一种组合下才错，而那正是默认组合。
+   * `resolveTheme` 一旦缺席，就等于回到了「读偏好猜屏幕」的老路。
+   */
+  const literalCompare = /\bmode\s*===?\s*['"`](dark|light)['"`]/.test(nextBody);
+  const usesResolve = /resolveTheme\s*\(/.test(nextBody);
+  if (!hasNext) {
+    fail(
+      '主题推导有唯一出口',
+      'apply.ts 导出 nextThemeOnToggle',
+      '缺失',
+      '推导散在界面层时，改一处忘一处，同一个按钮会出现两种行为',
+    );
+  } else if (literalCompare) {
+    fail(
+      '推导不许比较模式字面值',
+      "nextThemeOnToggle 内出现 mode === 'dark' 一类比较",
+      '必须基于 resolveTheme(mode)',
+      'auto 模式下偏好与屏幕不相等 —— 按字面值算会在默认状态下算出「原地不动」',
+    );
+  } else if (!usesResolve) {
+    fail(
+      '推导基于屏幕实际颜色',
+      'nextThemeOnToggle 内未调 resolveTheme(...)',
+      '必须以渲染主题为准',
+      '读偏好猜屏幕，正是「auto + 系统深色点一次没反应」的成因',
+    );
+  } else {
+    pass('主题推导有唯一出口', 'nextThemeOnToggle 基于 resolveTheme 推导，不比较字面值');
+  }
+
+  /* 环 2：屏幕当前颜色有广播源 */
+  const hasSignal = /export const renderedTheme\s*=\s*signal</.test(applySrc);
+  const commitSets = /renderedTheme\.set\s*\(/.test(applySrc);
+  if (!hasSignal || !commitSets) {
+    fail(
+      '当前渲染主题可订阅',
+      `apply.ts 缺 ${[!hasSignal && 'renderedTheme 信号', !commitSets && '写 DOM 时同步广播'].filter(Boolean).join('、')}`,
+      '两样都要有',
+      'auto 模式下系统配色一变，CSS 立刻跟着变而按钮不重渲染 —— 图标会指向一个不再成立的方向',
+    );
+  } else {
+    pass('当前渲染主题可订阅', 'renderedTheme 信号在写 DOM 的同一步广播');
+  }
+
+  /* 环 3：点击真的走推导函数 */
+  const callsNext = /updatePreferences\s*\(\s*\{\s*theme:\s*nextThemeOnToggle\s*\(/.test(appSrc);
+  const readsPrefsForTheme =
+    /updatePreferences\s*\(\s*\{\s*theme:\s*prefs\.theme\b/.test(appSrc) ||
+    /theme:\s*prefs\.theme\s*===/.test(appSrc);
+  if (!callsNext) {
+    fail(
+      '点击走推导函数',
+      'App.tsx 未调用 nextThemeOnToggle(...)',
+      '必须接线',
+      '函数写了没人用等于没写；界面层自己再写一遍三元式就会分叉',
+    );
+  } else if (readsPrefsForTheme) {
+    fail(
+      '点击不再读偏好字面值',
+      'App.tsx 仍出现 theme: prefs.theme 一类写法',
+      '入参必须是渲染主题',
+      '偏好 auto 时屏幕可能已是深色，按偏好算会得到「保持一致」——点了不响',
+    );
+  } else {
+    pass('点击走推导函数', 'onClick 传 nextThemeOnToggle(渲染主题)');
+  }
+
+  /* 环 4：图标与文案由渲染主题推导 */
+  const iconByTheme = /theme\s*===\s*'dark'/.test(appSrc);
+  const oldIconByPref = /prefs\.theme\s*===\s*'dark'/.test(appSrc);
+  if (oldIconByPref) {
+    fail(
+      '图标不再按偏好画',
+      "App.tsx 仍用 prefs.theme === 'dark' 决定图标",
+      '按渲染主题推导',
+      '深色屏幕上挂月亮，含义正是屏幕当前的样子 —— 用户没有理由点它',
+    );
+  } else if (!iconByTheme) {
+    fail(
+      '图标按渲染主题推导',
+      "App.tsx 未见 theme === 'dark' 的图标分支",
+      '必须由渲染主题决定',
+      '图标要表达「点了会变成什么」，这取决于屏幕当前颜色',
+    );
+  } else {
+    pass('图标不按偏好画', '图标与文案均由渲染主题推导');
+  }
+
+  /* 环 5：读屏拿得到名字 */
+  const themeBtnBlock =
+    /aria-label=\{[^}]*theme\s*===\s*'dark'[^}]*\}|aria-label="切换[到]?[明暗深浅]/.test(appSrc);
+  if (!themeBtnBlock) {
+    fail(
+      '主题按钮对读屏有名字',
+      '主题按钮缺 aria-label',
+      '必须补上',
+      '只有 title 时读屏念「按钮」，而这个按钮换的是整屏配色',
+    );
+  } else {
+    pass('主题按钮对读屏有名字', 'aria-label 随当前主题变化，说明这一下会切到哪里');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

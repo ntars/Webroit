@@ -37,7 +37,8 @@
     "verify:install": "node scripts/probe-install.mjs",
     "verify:marks": "node scripts/probe-marks-persist.mjs",
     "verify:session": "node scripts/probe-term-session.mjs",
-    "verify:route": "node scripts/probe-route.mjs"
+    "verify:route": "node scripts/probe-route.mjs",
+    "verify:toggle": "node scripts/probe-theme-toggle.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",
