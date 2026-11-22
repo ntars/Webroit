@@ -51,8 +51,8 @@ if (!CHROME) {
 /* ── 起 vite dev：必须用 dev，模块注册表按 URL 键，才能拿到页面内同一份实例 ── */
 const VITE_PORT = 5202;
 const vite = spawn(
-  join(ROOT, 'node_modules/.bin/vite'),
-  ['--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'],
+  process.execPath,
+  [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'],
   { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] },
 );
 
@@ -79,6 +79,8 @@ const child = spawn(
   CHROME,
   [
     '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
     '--remote-debugging-port=0',
     '--no-first-run',
     '--no-default-browser-check',

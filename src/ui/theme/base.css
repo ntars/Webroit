@@ -13,6 +13,25 @@ body,
   margin: 0;
 }
 
+/* 低对比度点阵只负责氛围，不承载信息，任何主题下都不影响文字对比度 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 50%, var(--grid-line-dark) 0.7px, transparent 0.8px),
+    linear-gradient(145deg, var(--glow-dark), transparent 42%);
+  background-size: 20px 20px, 100% 100%;
+}
+
+[data-theme='light'] body::before {
+  background-image:
+    radial-gradient(circle at 50% 50%, var(--grid-line-light) 0.7px, transparent 0.8px),
+    linear-gradient(145deg, var(--glow-light), transparent 42%);
+}
+
 body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
