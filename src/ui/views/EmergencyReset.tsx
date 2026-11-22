@@ -21,8 +21,8 @@ import { useState } from 'preact/hooks';
 
 import { connectDevice } from '@/ui/state/connect';
 import { explainError } from '@/core/error-copy';
-import { phase, services, toast } from '@/ui/state/app-state';
-import { leaveEmergency } from '@/ui/routing/route';
+import { activeModule, phase, services, toast } from '@/ui/state/app-state';
+import { hashForModule, leaveEmergency } from '@/ui/routing/route';
 import { useSignal } from '@/ui/state/signal';
 
 export const EmergencyReset: FunctionComponent = () => {
@@ -144,8 +144,15 @@ export const EmergencyReset: FunctionComponent = () => {
             退出必须走 leaveEmergency()：它把 hash 与查询串两处标记一起清掉。
             上一版是普通链接 `<a href="#/">`，只改 hash —— 从 `?reset-display`
             进来的人点了没反应，被永久留在这一页。
+
+            还要带上当前分区的 hash（T-042）：退出后地址若是个光秃秃的 `/`，
+            下一次刷新会被判成「没指定分区」，用户刚看到的那一屏又变了。
           */}
-          <button type="button" class="link emergency__exit" onClick={leaveEmergency}>
+          <button
+            type="button"
+            class="link emergency__exit"
+            onClick={() => leaveEmergency(hashForModule(activeModule.value))}
+          >
             返回主界面
           </button>
           <span class="emergency__hint">当前连接状态：{connectionLabel}</span>

@@ -35,7 +35,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 113 个源文件、24,164 行（含 CSS 与测试） |
+| 代码规模 | 113 个源文件、24,359 行（含 CSS 与测试） |
 | 产物规模 | 508 KB / 12 个文件，首屏 gzip 约 69 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -396,7 +396,6 @@ export function settingsInverse(scope: string, key: string, original: string): s
 ```
 
 ### 5.5 DPI 改坏了怎么办
-
 改 DPI 最怕界面巨大到点不到「重置」按钮。三道防线，从轻到重：
 
 1. **改前自动快照**。所有 `settings put` / `wm` 写入在改之前先读原值存入 IndexedDB（`src/core/snapshot.ts`），点「一键还原设置」按 `seq` 逆序回放。快照只保留**本次会话** —— 跨会话回放陈旧值会算错。
@@ -416,6 +415,27 @@ export function settingsInverse(scope: string, key: string, original: string): s
 **做法**：`ModuleMeta` 增加 `viewOnly` 标记。带此标记的分区无条件显示，不参与工具数判定。
 
 这是一个真实的 bug，由逐个分区的 DOM 断言发现（9 个分区中 2 个 `nav: false`），不是推断出来的。
+
+### 5.6a 分区要进地址栏，后退键不能把用户送出站点
+
+**问题**：这一版之前 `switchModule()` 只做两件事 —— 改 `activeModule`、把分区写进 localStorage。地址栏一辈子没被写过，hash 只用来判应急页。而浏览器后退键执行的是「回到历史里的上一格」，那一格是进入本站之前的那一页。
+
+后果不是「少个功能」。实测（1024×768 真浏览器）：点「应用管理」→ 点「文件传输」→ 按后退键，**界面整块卸载**。而 WebUSB 会话依附标签页生命周期 —— 正在跑的 `pm list packages` 全部落空，重连要从设备选择框重新授权。这个动作有多自然：「应用管理」核对完包名、去终端敲一条命令、想按后退回到列表，这是任何浏览器的肌肉记忆。
+
+**做法**：分区进 hash，读写都收在 `src/ui/routing/route.ts`：
+
+| 场景 | 写法 | 为什么 |
+|---|---|---|
+| 用户点导航 | `pushState` | 主动跳转该在历史里留一条，后退键才回得去 |
+| 启动时对齐地址 | `replaceState` | 不是用户的选择，留进历史会让后退键多按几下莫名其妙的地址 |
+| 浏览器前进后退 | 只改界面、**不回写**地址 | 地址已经由浏览器改好；再 push 一遍会让历史越堆越多，后退键永远退不完 |
+| 认不出的地址 | 落到设备总览 + `replace` 改正地址 | 坏地址留在栏里，用户刷新一次就再白屏一次 |
+
+两个边界必须一起守：**应急页优先**（`routeOf()` 先分流，分区回调不碰 `#/reset-display`，否则逃生通道被路由改造挤掉），以及**退出应急页要带回分区**（不带的话退出后地址是光秃秃的 `/`，刷新时被判成「没指定分区」，用户刚看到的那一屏又变了）。
+
+判定用整段相等（`MODULE_IDS.has(id)`），不用 `includes` / `startsWith`：宽松匹配会让 `#/apps-old` 被当成 `#/apps`，地址写着旧的、界面是新的，用户把地址发给别人，对方看到的是另一屏。
+
+`verify:route` 用真浏览器守 13 项：地址记下分区、后退前进可走、刷新停在原地、外链直达、坏地址回落、应急页仍优先且仍出得来。四条反向探针逐条打红：删掉 `switchModule` 里那行写地址 → 探针 5 项红；`moduleOf` 改成模糊匹配 → 静态判据红；跟随时改成 `push` → 静态判据红；App 去掉 `adoptModuleFromUrl()` → 探针 3 项红。
 
 ### 5.7 输入校验与转义
 
@@ -546,7 +566,7 @@ L2/L3 操作的确认按钮不使用主色调，改用中性色 + 明确的动�
 | UI 运行时 | Preact | 10.29.8 | 3.6 KB gzip，与 React 同构 API，无虚拟 DOM 开销顾虑 |
 | 状态管理 | 自研 signal | 46 行 | 全局状态只有十来项，引入 MobX / Zustand 不划算 |
 | 样式 | 原生 CSS + 自定义属性 | 5 份表、206 行令牌 | 无构建期扫描，产物可读，主题切换只改 `data-theme` |
-| 路由 | hash 路由 | 约 20 行 | 静态托管无需服务端 rewrite，应急页靠 `#/reset-display` 直达 |
+| 路由 | hash 路由 | 单个纯函数文件 | 静态托管无需服务端 rewrite；九个分区进地址（可分享、可后退），应急页靠 `#/reset-display` 直达 |
 | ADB 协议 | `@yume-chan/adb` | 2.6.4 | TypeScript 实现的完整 ADB，含 sync 协议与 RSA 认证 |
 | 离线 | 手写 Service Worker | — | 不用 Workbox：缓存策略只有三档，手写 200 行比引入依赖更可控 |
 
@@ -670,13 +690,13 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 22 个文件、353 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 22 个文件、360 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-二十份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」和「26 个工具的定义该不该拆包」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+二十一份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」和「26 个工具的定义该不该拆包」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 ```bash
 npm run verify:docs     # README 的记录 vs 仓库现状（需先 build）
@@ -698,6 +718,7 @@ npm run verify:install  # 装完之后顶栏的「安装」按钮会不会自己
 npm run verify:split    # 26 个工具的定义该不该按分区拆包：打两次包量可延后部分占首屏 gzip 的比例
 npm run verify:marks    # 批量标记与「只看未成功」：切走分区再回来还在不在（需 Chrome）
 npm run verify:session  # 终端会话：输出 / 工作目录 / 命令历史切走分区再回来还在不在（需 Chrome）
+npm run verify:route    # 分区路由：地址栏记不记得这一屏、后退前进走不走得通、外链与坏地址（需 Chrome）
 ```
 
 `verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存清单、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
@@ -796,9 +817,9 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
 | 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十六项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session`，共二十份，全部在 `build` 之后运行 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route`，共二十一份，全部在 `build` 之后运行 |
 
-这二十份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这二十一份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1031,7 +1052,7 @@ Webroit/
 │   ├── verify-docs.mjs             # README 数字 vs 仓库现状
 │   ├── verify-layout.mjs           # 八档视口的溢出 / 触控 / 导航压扁
 │   ├── verify-theme.mjs            # 配色纯度与 80 对色对比度
-│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十三段）
+│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十四段）
 │   ├── verify-offline.mjs          # 真断网重开
 │   ├── verify-entrypoints.mjs      # 命令行与 MCP：真起进程，含两种断流
 │   ├── probe-confirm.mjs           # 确认弹层的链路与视口高度
@@ -1042,6 +1063,7 @@ Webroit/
 │   ├── probe-term-cancel.mjs       # 终端卡住时能不能停手
 │   ├── probe-term-session.mjs      # 终端会话跨分区存活
 │   ├── probe-marks-persist.mjs     # 批量标记跨分区存活
+│   ├── probe-route.mjs             # 分区路由：地址栏 / 前进后退 / 深链 / 坏地址
 │   ├── gen-skill-docs.mjs          # 由工具目录生成 Skill 参数表
 │   └── lib/contrast.mjs            # 对比度计算与色对矩阵（被 verify-theme 引用）
 ├── src/

@@ -36,7 +36,8 @@
     "verify:unload": "node scripts/probe-unload.mjs",
     "verify:install": "node scripts/probe-install.mjs",
     "verify:marks": "node scripts/probe-marks-persist.mjs",
-    "verify:session": "node scripts/probe-term-session.mjs"
+    "verify:session": "node scripts/probe-term-session.mjs",
+    "verify:route": "node scripts/probe-route.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",

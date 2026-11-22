@@ -2863,6 +2863,186 @@ function functionBodyOf(code, name) {
   }
 }
 
+/* ─────────────── X. 分区要进地址栏，且前进后退要能走 ─────────────── */
+
+/*
+ * 这一段守的是「地址栏到底记不记得我在哪一屏」。
+ *
+ * 实况（T-042）：README 6.1 的技术选型表写着「路由 | hash 路由 | 约 20 行 |
+ * 静态托管无需服务端 rewrite，应急页靠 `#/reset-display` 直达」。
+ * 而这一版之前 hash 只被用来判应急页 —— 九个分区一个都没进地址。
+ * `switchModule()` 里只有 `activeModule.set()` 与 `updatePreferences()`。
+ *
+ * 后果不是「少个功能」。实测（1024×768 真浏览器，13 项判据）：
+ *   点「应用管理」→ 点「文件传输」→ 按后退键 → **界面整块卸载**。
+ * 因为历史里那一格是本页面之前的那一条（打开站点前的那一页），
+ * 后退等于离开站点。而 WebUSB 会话依附标签页生命周期 ——
+ * 正在跑的 `pm list packages` 全部落空，重连要从设备选择框重新授权。
+ *
+ * 这个动作有多自然：「应用管理」核对完包名、去终端敲一条命令、
+ * 想按后退回到列表 —— 这是任何浏览器的肌肉记忆。
+ *
+ * 断五环，每一环对应一种会悄悄退化的写法：
+ *   1. 纯函数认得分区（`moduleOf`），且不认识的不硬认
+ *   2. 写地址只走一处，且区分 push / replace
+ *   3. `switchModule()` 真的调了它 —— 写了函数没人用是典型假通过
+ *   4. 后退 / 前进有监听，且界面跟着地址走时**不回写**地址
+ *   5. 且这不许破坏应急页：分区的回调必须先判应急态
+ */
+{
+  const routeSrc = codeOf('src/ui/routing/route.ts') ?? '';
+  const appStateSrc = codeOf('src/ui/state/app-state.ts') ?? '';
+  const appSrc = codeOf('src/ui/App.tsx') ?? '';
+  const mainSrc = codeOf('src/main.tsx') ?? '';
+
+  /* 环 1：纯函数认得分区，且不认识的返回 null 而不是硬认 */
+  const hasModuleOf = /export function moduleOf\s*\(/.test(routeSrc);
+  const hasHashFor = /export function hashForModule\s*\(/.test(routeSrc);
+  const usesRegistry = /from '@\/tools\/registry'/.test(routeSrc);
+  const moduleOfBody = functionBodyOf(routeSrc, 'moduleOf') ?? '';
+  /*
+   * 反向禁令：不许拿分区值做模糊匹配。
+   *
+   * 判据分三层，因为这个函数里确实有一处 `startsWith` 是合法的 ——
+   * 它判断的是协议前缀 `#/`（常量 `HASH_PREFIX`），不是分区 id。
+   * 第一版把两者一起禁了，把正确写法判红；第二版只禁 `startsWith(id`，
+   * 又被 `id.startsWith('apps')` 这种写法绕过（反向探针实测 84/84 全绿）。
+   * 判据误报与漏报都不可接受，所以按「实参是什么」分：
+   *
+   *   1. 禁用 `includes(` / `indexOf(` —— 任何位置出现都算宽松匹配
+   *   2. `startsWith(` 的实参不许是字符串字面量（那等于把某个分区名写死在这）
+   *   3. `startsWith(` 的实参不许是分区变量
+   *   4. 必须存在 `MODULE_IDS.has(` —— 整段相等才是唯一正确的判定
+   *
+   * 宽松匹配的后果很具体：`#/apps-old` 被当成 `#/apps` 时，地址写着旧的、
+   * 界面是新的，用户复制地址发给别人，对方看到的是另一屏。
+   */
+  const looseMatch = /\b(includes|indexOf)\s*\(/.test(moduleOfBody);
+  const startsOnLiteral = /startsWith\s*\(\s*['"`]/.test(moduleOfBody);
+  const startsOnId = /startsWith\s*\(\s*(id|moduleId)\b/.test(moduleOfBody);
+  const exactMatch = /MODULE_IDS\.has\s*\(/.test(moduleOfBody);
+  if (!hasModuleOf || !hasHashFor) {
+    fail(
+      '分区路由有纯函数',
+      'route.ts 导出 moduleOf / hashForModule',
+      '缺失',
+      '分区写不进地址，后退键就会把用户送出站点 —— USB 会话随之断掉',
+    );
+  } else if (looseMatch || startsOnLiteral || startsOnId) {
+    fail(
+      '分区判定不是宽松匹配',
+      'moduleOf 里对分区 id 用了 includes / indexOf / startsWith',
+      '必须整段相等',
+      '宽松匹配会让 `#/apps-old` 被当成 `#/apps`：地址写着旧的、界面是新的',
+    );
+  } else if (!exactMatch) {
+    fail(
+      '分区判定按整段相等',
+      'moduleOf 内未用 MODULE_IDS.has(...)',
+      '整段相等',
+      '前缀命中即算命中时，`#/apps-old` 会被当成 `#/apps`，地址与界面各说一套',
+    );
+  } else if (!usesRegistry) {
+    fail(
+      '合法分区清单来自注册表',
+      'route.ts 未从 @/tools/registry 取 MODULES',
+      '不许手抄',
+      '手抄一份就会漂：新增分区忘了改这里，那一屏永远进不了地址',
+    );
+  } else {
+    pass('分区路由有纯函数', 'moduleOf 整段相等判定，分区清单取自注册表');
+  }
+
+  /* 环 2：写地址收在一处，且区分 push / replace */
+  const hasWrite = /export function writeModuleHash\s*\(/.test(routeSrc);
+  const writeBody = functionBodyOf(routeSrc, 'writeModuleHash') ?? '';
+  const doesPush = /history\.pushState\s*\(/.test(writeBody);
+  const doesReplace = /history\.replaceState\s*\(/.test(writeBody);
+  if (!hasWrite || !doesPush || !doesReplace) {
+    fail(
+      '写地址分得清 push 与 replace',
+      'writeModuleHash 缺 pushState 或 replaceState',
+      '两种语义都要有',
+      '导航要 push（后退键能回去），启动对齐与地址纠错要 replace（否则后退键多按几下莫名其妙的地址）',
+    );
+  } else {
+    pass('写地址分得清 push 与 replace', 'writeModuleHash 两种模式都在');
+  }
+
+  /* 环 3：switchModule 真的调了它，且用 push */
+  const switchBody = functionBodyOf(appStateSrc, 'switchModule') ?? '';
+  const callsWrite = /writeModuleHash\s*\(\s*id\s*,\s*'push'\s*\)/.test(switchBody);
+  if (!switchBody) {
+    fail('switchModule 存在', 'app-state.ts 导出 switchModule', '缺失');
+  } else if (!callsWrite) {
+    fail(
+      '切分区要写地址',
+      "switchModule 内未调 writeModuleHash(id, 'push')",
+      '用户点导航就要在历史里留一条',
+      '不写地址时按后退键会离开站点 —— WebUSB 会话依附标签页，正在跑的命令全部落空',
+    );
+  } else {
+    pass('切分区要写地址', "switchModule 走 writeModuleHash(id, 'push')");
+  }
+
+  /* 环 4：后退 / 前进有监听，且跟着地址走时不回写地址 */
+  const listensPop = /addEventListener\('popstate'/.test(appSrc);
+  const listensHash = /addEventListener\('hashchange'/.test(appSrc);
+  const adopts = /adoptModuleFromUrl\s*\(\s*\)/.test(appSrc);
+  const adoptBody = functionBodyOf(appStateSrc, 'adoptModuleFromUrl') ?? '';
+  /*
+   * 反向禁令：跟着地址走时不许 push。
+   * 用户按后退键，浏览器已经把地址改好了；这里再 push 一遍，
+   * 历史会越堆越多，后退键永远退不完 —— 表现是「按了没反应」。
+   */
+  const adoptPushes = /writeModuleHash\s*\([^)]*'push'/.test(adoptBody);
+  if (!listensPop || !listensHash) {
+    fail(
+      '前进后退都听得见',
+      `App.tsx 缺 ${[!listensPop && 'popstate', !listensHash && 'hashchange'].filter(Boolean).join('、')}`,
+      '两种事件都要挂',
+      'pushState 只派发 popstate、手改 hash 只派发 hashchange —— 少听一个就有一种路径点完没反应',
+    );
+  } else if (!adopts) {
+    fail(
+      '地址变化要落到界面',
+      'App.tsx 未调用 adoptModuleFromUrl()',
+      '必须接上',
+      '只听事件不落界面，等于后退键按下去地址变了、屏幕没变',
+    );
+  } else if (adoptPushes) {
+    fail(
+      '跟着地址走时不许回写',
+      "adoptModuleFromUrl 内出现 writeModuleHash(..., 'push')",
+      '这里只能 replace 或不写',
+      '用户按后退时浏览器已改好地址，再 push 一遍会让历史越堆越多 —— 后退键永远退不完',
+    );
+  } else {
+    pass('前进后退都听得见', 'popstate / hashchange 都接，且跟随时不回写历史');
+  }
+
+  /* 环 5：不许把应急页挤掉 —— 分区回调必须先判应急态 */
+  const guardsEmergency = /routeOf\s*\([^)]*\)\s*===\s*'emergency'/.test(appSrc);
+  const mainAligns = /writeModuleHash\s*\(\s*initialModule\s*,\s*'replace'\s*\)/.test(mainSrc);
+  if (!guardsEmergency) {
+    fail(
+      '分区回调不碰应急页',
+      "App.tsx 的地址回调未先判 routeOf(...) === 'emergency'",
+      '逃生通道优先',
+      '应急页不读分区，把分区写进它的地址会覆盖 `#/reset-display`，用户被锁在普通界面里',
+    );
+  } else if (!mainAligns) {
+    fail(
+      '启动时对齐地址',
+      "main.tsx 未调 writeModuleHash(initialModule, 'replace')",
+      '必须对齐',
+      '首屏进来地址是空的，用户第一次按后退就离开站点',
+    );
+  } else {
+    pass('分区回调不碰应急页', '应急态先分流，启动时用 replace 对齐地址');
+  }
+}
+
 /* ─────────────── 输出 ─────────────── */
 
 const failed = checks.filter((c) => !c.ok);

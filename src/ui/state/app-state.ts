@@ -13,6 +13,7 @@ import type { OutputChannel } from '@/core/shell';
 import { signal } from '@/ui/state/signal';
 import { ProgressThrottle, type ProgressTick } from '@/ui/state/progress';
 import { resetTerminalSession } from '@/ui/state/terminal-session';
+import { EMERGENCY_HASH, moduleOf, writeModuleHash } from '@/ui/routing/route';
 import { applyTheme } from '@/ui/theme/apply';
 
 /** 连接阶段 */
@@ -276,11 +277,54 @@ export function updatePreferences(patch: Partial<Preferences>): void {
   if (patch.theme) applyTheme(next.theme);
 }
 
-/** 切换分区 */
+/**
+ * 切换分区。
+ *
+ * 三件事必须一起做，少一件就有一种「点了不对」的形态：
+ *   1. 改 `activeModule` —— 界面换屏
+ *   2. 记住偏好 —— 下次开页回到这一屏（关页重开没有地址可依）
+ *   3. 写地址 —— 后退键能回去、地址能贴给别人
+ *
+ * 第 3 件是 T-042 补的。之前只做前两件，于是「应用管理 → 终端」之后按后退，
+ * 浏览器把用户送出了站点：WebUSB 会话随标签页一起没了，正在跑的命令全部落空。
+ *
+ * 走 `pushState` 而不是 `replaceState`：用户主动点的导航就该在历史里留一条。
+ * 反过来，启动时对齐地址、认不出的地址回落，都走 `replace`（见 main.tsx）——
+ * 那些不是用户的选择，留进历史只会让后退键多按几下莫名其妙的地址。
+ */
 export function switchModule(id: ModuleId): void {
   activeModule.set(id);
   updatePreferences({ lastModule: id });
   sidebarOpen.set(false);
+  writeModuleHash(id, 'push');
+}
+
+/**
+ * 让界面跟着地址走 —— 浏览器前进 / 后退、用户手改 hash 都走这里。
+ *
+ * 与 `switchModule()` 的分工：那个是「用户点了导航，把结果写进地址」，
+ * 这个是「地址变了，把结果落到界面」。两者都用 `activeModule.set()`，
+ * 但这里**不回写地址** —— 回写会把用户按后退键产生的地址又 push 一遍，
+ * 历史里越堆越多，后退键永远退不完。
+ *
+ * 认不出的地址（手打错的、别人贴来的旧链接）落到设备总览并把地址改正，
+ * 不把坏地址留在栏里：留着的话，用户刷新一次就再白屏一次。
+ */
+export function adoptModuleFromUrl(): void {
+  if (typeof location === 'undefined') return;
+  const fromHash = moduleOf(location.hash);
+  if (fromHash) {
+    if (fromHash !== activeModule.value) {
+      activeModule.set(fromHash);
+      updatePreferences({ lastModule: fromHash });
+      sidebarOpen.set(false);
+    }
+    return;
+  }
+  /* hash 里没有分区信息（空 hash、或应急页标记）时不动界面，只补齐地址 */
+  if (location.hash === '' || location.hash === EMERGENCY_HASH) return;
+  /* 认不出的地址：界面留在当前分区，地址改成它 —— 坏地址不该留在栏里 */
+  writeModuleHash(activeModule.value, 'replace');
 }
 
 /**
