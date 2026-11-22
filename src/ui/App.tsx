@@ -28,6 +28,7 @@ import {
 } from '@/ui/state/app-state';
 import { route, routeOf, syncRoute } from '@/ui/routing/route';
 import { useSignal } from '@/ui/state/signal';
+import { nextThemeOnToggle, renderedTheme } from '@/ui/theme/apply';
 import { Terminal } from '@/ui/components/Terminal';
 import { InstallButton, UpdateBanner } from '@/ui/components/PwaPrompt';
 import { useConnect } from '@/ui/hooks/use-connect';
@@ -186,6 +187,14 @@ export const App: FunctionComponent = () => {
   const currentPhase = useSignal(phase);
   const currentSession = useSignal(session);
   const prefs = useSignal(preferences);
+  /*
+   * 屏幕上实际是什么颜色 —— 与 `prefs.theme` 不是一回事。
+   *
+   * 偏好是 `'auto'` 时，屏幕上是深是浅取决于系统；主题按钮要做的
+   * 「点一下翻转」必须按屏幕上的颜色算，不能按偏好字面值算。
+   * 订阅而不是现算：系统配色变化时 CSS 立刻跟着变，按钮也得跟着重渲染。
+   */
+  const theme = useSignal(renderedTheme);
   const lines = useSignal(terminalLines);
   const sidebarVisible = useSignal(sidebarOpen);
   const updateHandler = useSignal(pendingUpdate);
@@ -448,15 +457,29 @@ export const App: FunctionComponent = () => {
                 path="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
               />
             </button>
+            {/*
+              主题按钮。
+              三件事一齐改，缺一件就有一种「点了不对」的形态：
+
+              1. 点击用 `nextThemeOnToggle(theme)` —— 入参是**屏幕当前的颜色**，
+                 不是偏好。偏好为 auto 时屏幕已经是深色，按偏好算会得到
+                 「深色→深色」，也就是点了纹丝不动（T-043 实测缺陷）。
+              2. 图标指向「点一下会变成什么」：屏幕深色时画太阳。原来按偏好画，
+                 深色界面上挂着月亮，含义是「点它变深」—— 正是屏幕当前的样子，
+                 用户没有任何理由点。
+              3. `aria-label` 说清楚这一下会做什么。原来只有 `title`，
+                 读屏用户拿到的是「按钮」，而这个按钮换的是整屏配色。
+            */}
             <button
               type="button"
               class="btn btn--ghost btn--sm"
-              onClick={() => updatePreferences({ theme: prefs.theme === 'dark' ? 'light' : 'dark' })}
-              title="切换明暗主题"
+              onClick={() => updatePreferences({ theme: nextThemeOnToggle(theme) })}
+              title={theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
+              aria-label={theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'}
             >
               <Icon
                 path={
-                  prefs.theme === 'dark'
+                  theme === 'dark'
                     ? 'M12 3v1m0 16v1M4.2 4.2l.7.7m14.2 14.2l.7.7M3 12h1m16 0h1M4.2 19.8l.7-.7M19.1 4.9l.7-.7M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'
                     : 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'
                 }

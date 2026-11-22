@@ -35,8 +35,8 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 113 个源文件、24,359 行（含 CSS 与测试） |
-| 产物规模 | 508 KB / 12 个文件，首屏 gzip 约 69 KB |
+| 代码规模 | 114 个源文件、24,549 行（含 CSS 与测试） |
+| 产物规模 | 511 KB / 12 个文件，首屏 gzip 约 70 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
 ---
@@ -476,6 +476,16 @@ WebUSB 与桌面 `adb` 服务抢同一个 USB 接口。连接失败且错误指�
 
 `auto` 模式下监听 `matchMedia` 的 `change` 事件，用户在系统里改暗色后本页即时跟随，不需要刷新。
 
+顶栏那个圆形按钮是这套机制唯一的显式入口，它有三条容易写错的约束，都由 `verify:toggle`（真浏览器 14 项）守着：
+
+| 约束 | 为什么 |
+|---|---|
+| 点击目标 = **屏幕当前颜色的反面** | 推导必须走 `resolveTheme(mode)`，不能比 `prefs.theme === 'dark'`。`auto` 是默认值，系统深色时屏幕已是深色，按偏好字面值算会得到「深色 → 深色」，**点一次纹丝不动**，点第二下才变 |
+| 图标 = **点完会变成的样子** | 深色屏幕画太阳。按偏好画会变成「深色屏幕上挂月亮」，含义正是屏幕当下的样子，用户没有理由点它 |
+| `aria-label` 随主题变化 | 只有 `title` 时读屏念「按钮」，而这个按钮换的是整屏配色 |
+
+推导收在 `src/ui/theme/apply.ts` 的 `nextThemeOnToggle()` 一处，界面层不许再写一遍三元式 —— 写两遍必然分叉。屏幕当前颜色另有 `renderedTheme` 信号：系统配色自己变了（macOS 按日出日落切换的日常路径）时，CSS 立刻跟随而按钮不会自己重渲染，图标就会指向一个不再成立的方向。四条反向探针逐条打红：推导改回比较 `mode === 'dark'` → 静态判据与单测同时红；点击改回读 `prefs.theme` → 静态判据红；图标改回按偏好画 → 静态判据红；App 不订阅 `renderedTheme` 而写死一个值 → 探针 14 项里 5 项红，其中包括「浅色界面下图标必须是月亮」这一条（只查深色那侧时它照样绿，是反向探针把这处漏报逼出来的）。
+
 ### 5.11a 配色只取黑白灰
 
 背景、文字、边框、强调色全部取自中性灰阶，一个色相都不引入。信息层级只靠明度差与字重表达，不靠颜色。
@@ -690,13 +700,13 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 22 个文件、360 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 23 个文件、367 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-二十一份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」和「26 个工具的定义该不该拆包」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+二十二份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「26 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 ```bash
 npm run verify:docs     # README 的记录 vs 仓库现状（需先 build）
@@ -817,9 +827,9 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
 | 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十六项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route`，共二十一份，全部在 `build` 之后运行 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，共二十二份，全部在 `build` 之后运行 |
 
-这二十一份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这二十二份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1052,7 +1062,7 @@ Webroit/
 │   ├── verify-docs.mjs             # README 数字 vs 仓库现状
 │   ├── verify-layout.mjs           # 八档视口的溢出 / 触控 / 导航压扁
 │   ├── verify-theme.mjs            # 配色纯度与 80 对色对比度
-│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十四段）
+│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十五段）
 │   ├── verify-offline.mjs          # 真断网重开
 │   ├── verify-entrypoints.mjs      # 命令行与 MCP：真起进程，含两种断流
 │   ├── probe-confirm.mjs           # 确认弹层的链路与视口高度
@@ -1142,13 +1152,13 @@ Webroit/
 
 | 产物 | 原始体积 | gzip | 说明 |
 |---|---|---|---|
-| `index-*.js` | 175.4 KB | 60.0 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
-| `index-*.css` | 45.1 KB | 8.0 KB | 五份样式表合并后 |
+| `index-*.js` | 177.8 KB | 60.8 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
+| `index-*.css` | 45.6 KB | 8.1 KB | 五份样式表合并后 |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB 传输层，连接时才加载 |
 | `index.html` | 2.2 KB | 1.1 KB | 含 PWA 元信息 |
 | 图标合计 | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **首屏合计** | **约 223 KB** | **约 69 KB** | JS + CSS + HTML，不含图标 |
-| **全量产物** | **508 KB** | **—** | `dist/` 12 个文件 |
+| **首屏合计** | **约 226 KB** | **约 70 KB** | JS + CSS + HTML，不含图标 |
+| **全量产物** | **511 KB** | **—** | `dist/` 12 个文件 |
 
 构建耗时 0.8 秒，模块数 180。类型检查 `tsc --noEmit` 零错误。
 
@@ -1506,7 +1516,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 109 个 `.ts` / `.tsx` 文件、0 处 `any`（含 22 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 110 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 
