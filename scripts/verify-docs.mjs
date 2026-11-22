@@ -633,13 +633,34 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
      */
     const codeOnly = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const handRolled = /href="#\/"/.test(codeOnly(emergencyText));
-    const usesLeave = /leaveEmergency/.test(emergencyText) && /onClick=\{\s*leaveEmergency\s*\}/.test(emergencyText);
+    /*
+     * 判据允许带实参：T-042 之后退出要交出「落到哪一屏」的 hash
+     * （`leaveEmergency(hashForModule(...))`），不带参数时退出地址是光秃秃的 `/`，
+     * 下一次刷新会被判成「没指定分区」，用户刚看到的那一屏又变了。
+     * 第一版只认 `onClick={leaveEmergency}`（无括号），把正确写法判红 ——
+     * 判据误报比没有判据更坏，它教人忽略红灯。
+     */
+    const usesLeave =
+      /leaveEmergency/.test(emergencyText) && /onClick=\{\s*(?:\(\s*\)\s*=>\s*)?leaveEmergency\s*\(/.test(emergencyText);
     if (handRolled) {
       fail('应急页退出按钮', '用 leaveEmergency()', '仍有 href="#/"', '只改 hash 对查询串入口无效');
     } else if (!usesLeave) {
       fail('应急页退出按钮', '用 leaveEmergency()', '未调用', '退出必须走路由层，否则容易再漏一处');
     } else {
       pass('应急页退出按钮', '走 leaveEmergency()');
+    }
+
+    // 3b. 退出要带上分区回落地址（T-042）：否则退出后地址是 `/`，刷新又变一屏
+    const restoresModule = /leaveEmergency\s*\(\s*hashForModule\s*\(/.test(emergencyText);
+    if (!restoresModule) {
+      fail(
+        '应急页退出带回分区',
+        'leaveEmergency(hashForModule(...))',
+        '未带回落分区',
+        '退出后地址是光秃秃的 `/`，刷新时被判成「没指定分区」，用户刚看到的那一屏又变了',
+      );
+    } else {
+      pass('应急页退出带回分区', '退出时把当前分区的 hash 交回地址');
     }
 
     // 4. App 不得再自己维护一份应急判定：两份判定必然再次分叉

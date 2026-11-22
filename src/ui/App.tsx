@@ -13,6 +13,7 @@ import { type ModuleId, visibleModules } from '@/tools/registry';
 import { PREVIEW_CAPABILITIES } from '@/core/preview';
 import {
   activeModule,
+  adoptModuleFromUrl,
   clearTerminal,
   closeConnection,
   disconnectReason,
@@ -25,7 +26,7 @@ import {
   terminalLines,
   updatePreferences,
 } from '@/ui/state/app-state';
-import { route, syncRoute } from '@/ui/routing/route';
+import { route, routeOf, syncRoute } from '@/ui/routing/route';
 import { useSignal } from '@/ui/state/signal';
 import { Terminal } from '@/ui/components/Terminal';
 import { InstallButton, UpdateBanner } from '@/ui/components/PwaPrompt';
@@ -228,14 +229,25 @@ export const App: FunctionComponent = () => {
   };
 
   /*
-   * 地址变化要能切换页面。
+   * 地址变化要能切换页面 —— 分两种变化，处理方式不同。
    *
-   * 两种事件都要监听：hash 变化给 hashchange，`history.replaceState`（退出应急页
-   * 时用它，避免在历史里留一条记录）只给 popstate。少听一个就有一种路径
-   * 点完没反应 —— 而这一页正是「别的路都走不通」时用的。
+   * 1. **分区 hash**（`#/apps` → `#/files`）：界面跟着地址走，
+   *    但不回写地址。用户按后退键时浏览器已经改好了地址，再 push 一遍
+   *    会让历史越堆越多，后退键永远退不完。
+   * 2. **应急页入口**（`#/reset-display`、`?reset-display`）：整页换渲染，
+   *    这时地址是「用户手打的」，不需要跟分区对齐。
+   *
+   * 两种事件都要监听：hash 变化给 hashchange，`history.pushState` /
+   * `replaceState`（点导航、退出应急页）只给 popstate。少听一个就有一种
+   * 路径点完没反应 —— 而应急页正是「别的路都走不通」时用的。
    */
   useEffect(() => {
-    const sync = () => syncRoute();
+    const sync = () => {
+      const nowEmergency = routeOf(location.hash, location.search) === 'emergency';
+      syncRoute();
+      /* 应急页优先：那一页不读分区，也不该把分区写进它的地址 */
+      if (!nowEmergency) adoptModuleFromUrl();
+    };
     window.addEventListener('hashchange', sync);
     window.addEventListener('popstate', sync);
     return () => {

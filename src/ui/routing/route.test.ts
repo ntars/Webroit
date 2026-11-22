@@ -12,6 +12,8 @@ import {
   EMERGENCY_FLAG,
   EMERGENCY_HASH,
   appUrl,
+  hashForModule,
+  moduleOf,
   routeOf,
   withoutEmergencyFlag,
 } from '@/ui/routing/route';
@@ -77,5 +79,49 @@ describe('appUrl', () => {
   it('保留子路径与其余参数', () => {
     // 部署在 GitHub Pages 子目录时 pathname 不是 `/`，不能被写死成根
     expect(appUrl('/webroit/', '?reset-display&module=files', '')).toBe('/webroit/?module=files');
+  });
+
+  it('给了回落分区时，退出应急页落到那一屏', () => {
+    // T-042：退出后地址若是个光秃秃的 `/`，下一次刷新会被判成「没指定分区」，
+    // 用户刚看到的那一屏又变了
+    expect(appUrl('/', '?reset-display', '', '#/battery')).toBe('/#/battery');
+    expect(appUrl('/', '', EMERGENCY_HASH, '#/apps')).toBe('/#/apps');
+  });
+
+  it('不在应急页时原样保留当前分区', () => {
+    expect(appUrl('/', '', '#/files', '#/apps')).toBe('/#/files');
+  });
+});
+
+describe('moduleOf', () => {
+  it('认得注册表里的每一个分区', () => {
+    for (const id of ['device', 'apps', 'display', 'files', 'system', 'battery', 'vendor', 'terminal', 'audit']) {
+      expect(moduleOf(`#/${id}`)).toBe(id);
+    }
+  });
+
+  it('空地址与无前缀的 hash 都返回 null', () => {
+    // 空 hash 是「没指定分区」，由调用方决定落到哪一屏，不能在这里猜
+    expect(moduleOf('')).toBeNull();
+    expect(moduleOf('#apps')).toBeNull();
+    expect(moduleOf('/apps')).toBeNull();
+  });
+
+  it('应急页不是分区', () => {
+    expect(moduleOf(EMERGENCY_HASH)).toBeNull();
+  });
+
+  it('不认识的 id 返回 null 而不是硬认', () => {
+    // 宽松匹配会让 `#/apps-old` 被当成 `#/apps`，新增分区时可能被旧地址吞掉
+    expect(moduleOf('#/not-a-module')).toBeNull();
+    expect(moduleOf('#/apps-old')).toBeNull();
+    expect(moduleOf('#/apps/extra')).toBeNull();
+  });
+});
+
+describe('hashForModule', () => {
+  it('分区与地址一一对应且可往返', () => {
+    expect(hashForModule('apps')).toBe('#/apps');
+    expect(moduleOf(hashForModule('battery'))).toBe('battery');
   });
 });

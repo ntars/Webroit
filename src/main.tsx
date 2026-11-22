@@ -27,6 +27,7 @@ import { bindSnapshotBackend, snapshots } from '@/core/snapshot';
 import { installIndexedDbBackend } from '@/core/snapshot-indexeddb';
 import { registerServiceWorker, watchInstallPrompt } from '@/core/pwa';
 import { applyTheme, watchSystemTheme } from '@/ui/theme/apply';
+import { DEFAULT_MODULE, moduleOf, routeOf, writeModuleHash } from '@/ui/routing/route';
 import { ErrorBoundary } from '@/ui/components/ErrorBoundary';
 
 import '@/ui/theme/tokens.css';
@@ -115,16 +116,28 @@ function bootstrap(): void {
   void installIndexedDbBackend(bindSnapshotBackend).then(() => snapshots.whenReady());
 
   /*
-   * 恢复上次使用的分区。
+   * 恢复上次使用的分区，并把地址对齐。
    *
-   * 两件事必须同时做：preferences 里要有完整偏好（主题、字号等），
-   * activeModule 也要切到上次的分区。只写 preferences 的话，
-   * 界面仍然停在默认的「设备总览」—— 偏好看上去存住了，实际却没生效。
+   * 三件事必须同时做，少一件就有一种「看着存住了、实际没生效」的形态：
+   *   1. preferences 里要有完整偏好（主题、字号等）
+   *   2. activeModule 要切到上次的分区 —— 只写 preferences 的话，
+   *      界面仍然停在默认的「设备总览」
+   *   3. 地址栏要有这一屏的 hash —— 没有的话，用户按后退键会退出站点
+   *
+   * 优先信地址：`#/battery` 这类外部链接 / 书签要能直达。
+   * 地址没带分区时才用偏好里的上次分区，然后用 `replace` 补进地址 ——
+   * 这次补写不是用户的选择，留进历史会让后退键多按一下。
    */
   const prefs = loadPreferences();
   preferences.set(prefs);
-  if (prefs.lastModule) {
-    activeModule.set(prefs.lastModule as ModuleId);
+
+  const fromHash = moduleOf(location.hash);
+  const initialModule =
+    fromHash ?? ((prefs.lastModule as ModuleId | undefined) || DEFAULT_MODULE);
+  activeModule.set(initialModule);
+  /* 应急页不带分区地址：那一页自己独立渲染，写 hash 会把逃生标记覆盖掉 */
+  if (routeOf(location.hash, location.search) === 'app') {
+    writeModuleHash(initialModule, 'replace');
   }
 
   // PWA：注册离线能力，并把「有新版本」交给界面提示，不自动刷新

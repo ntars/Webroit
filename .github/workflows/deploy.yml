@@ -227,6 +227,15 @@ jobs:
         # 这一步真跑浏览器：敲命令 → cd /data → 切分区 → 切回 → 三样复测。
         run: npm run verify:session
 
+      - name: 校验分区路由
+        # README 6.1 写着「hash 路由」，而这一版之前 hash 只被用来判应急页 ——
+        # 九个分区一个都没进地址。后果在实测里很具体：点「应用管理」→ 点
+        # 「文件传输」→ 按后退键，界面整块卸载（历史里那一格是进入站点前的那一页）。
+        # 而 WebUSB 会话依附标签页，正在跑的 pm list 全部落空、重连要重新授权。
+        # 这一步真跑浏览器，13 项：地址记下分区、后退/前进可走、刷新停在原地、
+        # 外链 #/battery 直达、坏地址回落、应急页仍然优先且仍出得来。
+        run: npm run verify:route
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 
