@@ -61,7 +61,7 @@ const VIEWPORTS = [
   { w: 1440, h: 420, touch: false, label: '桌面极矮' },
 ];
 /** 导航里的分区 id，逐个点进去量 */
-const MODULES = ['device', 'apps', 'display', 'files', 'system', 'battery', 'vendor', 'terminal', 'audit'];
+const MODULES = ['device', 'apps', 'display', 'files', 'system', 'battery', 'diagnostics', 'monitor', 'network', 'vendor', 'terminal', 'audit'];
 /** 窄屏判定阈值：低于它按 44px 判命中区（触控设备另有判据，见 VIEWPORTS 注释） */
 const TOUCH_BREAKPOINT = 768;
 /** WCAG 2.5.5 / Apple HIG 的最小可点区域 */

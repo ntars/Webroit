@@ -206,6 +206,117 @@ export function parseCpuFreq(text: string): CpuCore[] {
     .sort((a, b) => a.id - b.id);
 }
 
+/**
+ * 解析 logcat 的一行文本。
+ *
+ * `logcat -v threadtime` 的固定前八列是日期、时间、PID、TID、优先级、标签，
+ * 后面才是消息。Android 各版本日期格式有过变化，所以这里以「日期 + 时间 + 两个整数 + 优先级字母」为锚点，
+ * 而不写死 MM-DD 的宽度。解析不出来时保留原文，绝不把日志吞掉。
+ */
+export interface LogcatLine {
+  time: string;
+  pid: number;
+  tid: number;
+  level: string;
+  tag: string;
+  message: string;
+  raw: string;
+}
+
+export function parseLogcatLine(raw: string): LogcatLine {
+  const match = String(raw).match(
+    /^\s*(\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\.\d+)\s+(\d+)\s+(\d+)\s+([VDIWEAF])\s+([^:]+):\s?(.*)$/,
+  );
+  if (!match) {
+    return { time: '', pid: 0, tid: 0, level: '', tag: '', message: String(raw), raw: String(raw) };
+  }
+  return {
+    time: match[1],
+    pid: Number(match[2]),
+    tid: Number(match[3]),
+    level: match[4],
+    tag: match[5].trim(),
+    message: match[6],
+    raw: String(raw),
+  };
+}
+
+/** 从 top -n 1 的输出里抽出进程表。表头与空行直接丢掉。 */
+export interface ProcessInfo {
+  pid: number;
+  user: string;
+  cpu: number;
+  memory: number | null;
+  name: string;
+}
+
+export function parseTopProcesses(text: string): ProcessInfo[] {
+  const rows: ProcessInfo[] = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const match = line.match(
+      /^\s*(\d+)\s+(\S+)\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+([\d.]+)%\s+[\d.]+%\s+\S+\s+\S+\s+([^\s].*)$/,
+    );
+    if (!match) continue;
+    const memory = null;
+    rows.push({
+      pid: Number(match[1]),
+      user: match[2],
+      cpu: Number(match[3]),
+      memory,
+      name: match[4].trim(),
+    });
+  }
+  return rows.sort((a, b) => b.cpu - a.cpu);
+}
+
+/** 解析 dumpsys meminfo 的汇总行，取总 PSS 与进程数。 */
+export function parseMemInfo(text: string): { totalKb: number | null; processes: number } {
+  const total = String(text).match(/Total PSS by process:\s*([\d,]+)\s*K/i);
+  const processes = String(text).match(/(?:Total number of processes|Processes):\s*(\d+)/i);
+  return {
+    totalKb: total ? Number(total[1].replace(/,/g, '')) : null,
+    processes: processes ? Number(processes[1]) : 0,
+  };
+}
+
+/** 解析 ip addr / ifconfig 的输出，只保留有 IPv4 地址的接口。 */
+export interface NetworkInterface {
+  name: string;
+  address: string;
+  state: string;
+}
+
+export function parseNetworkInterfaces(text: string): NetworkInterface[] {
+  const result: NetworkInterface[] = [];
+  let current: NetworkInterface | null = null;
+  for (const line of String(text).split(/\r?\n/)) {
+    const iface = line.match(/^\d+:\s+([^:]+):\s+<([^>]*)>/);
+    if (iface) {
+      current = { name: iface[1], address: '', state: iface[2] };
+      result.push(current);
+      continue;
+    }
+    const addr = line.match(/^\s*inet\s+(\d+\.\d+\.\d+\.\d+)\//);
+    if (addr && current) current.address = addr[1];
+  }
+  return result.filter((item) => item.address);
+}
+
+/** 解析 `dumpsys wifi` 里最常见的状态行。 */
+export function parseWifiState(text: string): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z][\w .-]*?)\s*:\s*(.*?)\s*$|^\s*([A-Za-z][\w .-]*?)\s+(enabled|disabled|on|off)\s*$/i);
+    if (!match) continue;
+    const key = (match[1] ?? match[3]).trim().toLowerCase();
+    const value = match[2] ?? match[4];
+    if (/^(wi-fi is|wifi is|supplicant state|ssid|bssid|link speed|frequency|rssi|wi-fi)$/.test(key)) {
+      fields[key] = value;
+    }
+  }
+  return fields;
+}
+
 /** 秒数格式化为「X天X时X分」 */
 export function formatDuration(seconds: number): string {
   const total = Math.max(0, Math.floor(Number(seconds) || 0));

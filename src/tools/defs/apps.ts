@@ -206,4 +206,30 @@ export const appTools: Tool[] = [
       };
     },
   },
+  {
+    id: 'apps.permissions',
+    module: 'apps',
+    title: '应用权限',
+    description: '查看运行时权限，或使用 ADB 授予 / 撤销权限',
+    risk: 2,
+    params: [
+      { key: 'action', label: '操作', type: 'select', defaultValue: 'list', options: [
+        { label: '查看已授予权限', value: 'list' },
+        { label: '授予权限', value: 'grant' },
+        { label: '撤销权限', value: 'revoke' },
+      ] },
+      { key: 'package', label: '包名', type: 'text', required: true, placeholder: 'com.example.app' },
+      { key: 'permission', label: '权限名', type: 'text', placeholder: 'android.permission.CAMERA', hint: '仅授权 / 撤权需要填写' },
+    ],
+    available: (caps) => caps.canUsePm && caps.sdk >= 23,
+    async run({ input }) {
+      const name = str(input, 'package');
+      const permissions = requireServices().permissions;
+      const action = str(input, 'action', 'list');
+      if (action === 'grant') return { summary: await permissions.grant(name, str(input, 'permission')), destructive: true };
+      if (action === 'revoke') return { summary: await permissions.revoke(name, str(input, 'permission')), destructive: true };
+      const list = await permissions.list(name);
+      return { summary: `${name} 有 ${list.length} 项运行时权限`, data: list };
+    },
+  },
 ];

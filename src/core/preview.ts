@@ -34,6 +34,10 @@ export const PREVIEW_CAPABILITIES: DeviceCapabilities = {
   canUseInput: true,
   canUseMonkey: true,
   canUseSync: true,
+  canUseLogcat: true,
+  canUseBugreport: true,
+  canUseProcesses: true,
+  canUseMemInfo: true,
 
   vendorNote: null,
 };

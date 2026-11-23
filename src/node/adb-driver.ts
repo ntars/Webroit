@@ -264,8 +264,16 @@ export class NodeDriver implements DeviceDriver {
    * （adb tcpip 5555）。这一步翻译只发生在这里，调用方仍然只认服务串。
    */
   async control(service: string): Promise<string> {
-    if (!/^(?:tcpip:\d+|usb:|reboot:[\w-]*)$/.test(service)) {
+    if (!/^(?:tcpip:\d+|usb:|reboot:[\w-]*|forward:tcp:\d+;(?:tcp:\d+|localabstract:[\w.-]+|unix:[\w/.-]+)|killforward:tcp:\d+)$/.test(service)) {
       throw new Error('无效的设备服务');
+    }
+
+    if (service.startsWith('forward:') || service.startsWith('killforward:')) {
+      const result = await runAdb([...this.#base, service]);
+      if (result.code !== 0) {
+        throw new Error((result.stderr || result.stdout).trim() || `服务 ${service} 执行失败`);
+      }
+      return result.stdout;
     }
 
     const [name, value] = service.split(':');

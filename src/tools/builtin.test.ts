@@ -29,29 +29,32 @@ function byModule(): Record<string, number> {
 }
 
 describe('BUILTIN_TOOLS 聚合完整性', () => {
-  it('共 34 个 Tool 对象', () => {
-    expect(BUILTIN_TOOLS).toHaveLength(34);
+  it('共 47 个 Tool 对象', () => {
+    expect(BUILTIN_TOOLS).toHaveLength(47);
   });
 
-  it('分区分布与文档一致（device 1 / apps 6 / display 4 / files 4 / system 7 / battery 2 / vendor 10）', () => {
+  it('分区分布与文档一致（device 1 / apps 7 / display 5 / files 4 / system 7 / battery 2 / diagnostics 3 / monitor 2 / network 6 / vendor 10）', () => {
     expect(byModule()).toEqual({
       device: 1,
-      apps: 6,
-      display: 4,
+      apps: 7,
+      display: 5,
       files: 4,
       system: 7,
       battery: 2,
+      diagnostics: 3,
+      monitor: 2,
+      network: 6,
       vendor: 10,
     });
   });
 
-  it('通用工具 24 个，每个品牌设备可见 26 个', () => {
+  it('通用工具 37 个，每个品牌设备可见 39 个', () => {
     const vendorCount = BUILTIN_TOOLS.filter((tool) => tool.module === 'vendor').length;
     // 品牌工具数必须单独断言：只算「总数 - 品牌数」的话，品牌工具整块漏掉
     // 会让两个数字凑巧仍然是 24 / 26，测试假通过（反向探针实测过这一点）
     expect(vendorCount).toBe(10);
-    expect(BUILTIN_TOOLS.length - vendorCount).toBe(24);
-    expect(BUILTIN_TOOLS.length - vendorCount + 2).toBe(26);
+    expect(BUILTIN_TOOLS.length - vendorCount).toBe(37);
+    expect(BUILTIN_TOOLS.length - vendorCount + 2).toBe(39);
   });
 
   it('每个 module 都是 MODULES 里声明过的分区', () => {

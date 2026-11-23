@@ -48,6 +48,10 @@ function capabilities(overrides: Partial<DeviceCapabilities> = {}): DeviceCapabi
     canUseInput: true,
     canUseMonkey: true,
     canUseSync: true,
+    canUseLogcat: true,
+    canUseBugreport: true,
+    canUseProcesses: true,
+    canUseMemInfo: true,
     vendorNote: null,
     ...overrides,
   };

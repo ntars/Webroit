@@ -36,6 +36,14 @@ export interface DeviceCapabilities {
   canUseInput: boolean;
   canUseMonkey: boolean;
   canUseSync: boolean;
+  /** logcat 是否存在（日志读取与实时流都依赖它） */
+  canUseLogcat: boolean;
+  /** bugreport 是否存在 */
+  canUseBugreport: boolean;
+  /** top / ps 是否能给出进程列表 */
+  canUseProcesses: boolean;
+  /** dumpsys meminfo 是否可读 */
+  canUseMemInfo: boolean;
 
   /** 厂商是否为已知的特殊 ROM（用于 UI 提示额外开关要求） */
   vendorNote: string | null;
@@ -71,6 +79,10 @@ const PROBES: Probe[] = [
   { key: 'canUseScreenshot', command: 'which screencap' },
   { key: 'canUseInput', command: 'input --help' },
   { key: 'canUseMonkey', command: 'which monkey' },
+  { key: 'canUseLogcat', command: 'which logcat' },
+  { key: 'canUseBugreport', command: 'which bugreport' },
+  { key: 'canUseProcesses', command: 'top -n 1' },
+  { key: 'canUseMemInfo', command: 'dumpsys meminfo' },
 ];
 
 /**
@@ -132,6 +144,10 @@ export async function probeCapabilities(driver: DeviceDriver): Promise<DeviceCap
     canUseScreenshot: false,
     canUseInput: false,
     canUseMonkey: false,
+    canUseLogcat: false,
+    canUseBugreport: false,
+    canUseProcesses: false,
+    canUseMemInfo: false,
     // sync 通道在连接时就已建立，恒为 true
     canUseSync: true,
     vendorNote: vendorHint(props['ro.product.brand'] || '', sdk),

@@ -23,7 +23,12 @@ import {
   parseCpuFreq,
   parseDisplay,
   parseFocus,
+  parseLogcatLine,
+  parseMemInfo,
+  parseNetworkInterfaces,
   parseProps,
+  parseTopProcesses,
+  parseWifiState,
   pickDeviceName,
   quote,
   safeFileName,
@@ -394,5 +399,49 @@ describe('sleep / checkAbort', () => {
   it('checkAbort 无 signal 或未中止时静默通过', () => {
     expect(() => checkAbort(undefined)).not.toThrow();
     expect(() => checkAbort(new AbortController().signal)).not.toThrow();
+  });
+});
+
+describe('ADB 常用命令输出解析', () => {
+  it('解析 logcat threadtime 行，非标准行保留原文', () => {
+    const parsed = parseLogcatLine('11-23 00:12:34.567  1234  5678 I MyTag: hello world');
+    expect(parsed).toMatchObject({ pid: 1234, tid: 5678, level: 'I', tag: 'MyTag', message: 'hello world' });
+    expect(parseLogcatLine('--------- beginning of main').message).toContain('beginning');
+  });
+
+  it('解析 top 进程表，并按 CPU 从高到低排序', () => {
+    const text = [
+      'PID USER PR NI VIRT RES SHR S[%CPU] %MEM TIME+ THREAD PROCESS',
+      ' 123 u0_a12 10 -10 1.2G 100M 40M S 12.0% 5.0% 0:01.00 20 com.foo',
+      ' 456 root 20 0 900M 50M 20M S 3.0% 2.0% 0:02.00 10 com.bar',
+    ].join('\n');
+    expect(parseTopProcesses(text).map((item) => item.pid)).toEqual([123, 456]);
+  });
+
+  it('解析 meminfo 汇总，缺失字段返回空值而不是 0', () => {
+    expect(parseMemInfo('Total PSS by process: 1,234K\nTotal number of processes: 42')).toEqual({
+      totalKb: 1234,
+      processes: 42,
+    });
+    expect(parseMemInfo('unsupported')).toEqual({ totalKb: null, processes: 0 });
+  });
+
+  it('解析网络接口的 IPv4 地址', () => {
+    const text = [
+      '2: wlan0: <BROADCAST,MULTICAST,UP> mtu 1500',
+      '    inet 192.168.1.23/24 brd 192.168.1.255 scope global wlan0',
+      '3: eth0: <NO-CARRIER> mtu 1500',
+    ].join('\n');
+    expect(parseNetworkInterfaces(text)).toEqual([
+      { name: 'wlan0', address: '192.168.1.23', state: 'BROADCAST,MULTICAST,UP' },
+    ]);
+  });
+
+  it('解析 dumpsys wifi 的关键字段', () => {
+    expect(parseWifiState('Wi-Fi is enabled\nSSID: "Lab-5G"\nRSSI: -55')).toMatchObject({
+      'wi-fi is': 'enabled',
+      ssid: '"Lab-5G"',
+      rssi: '-55',
+    });
   });
 });

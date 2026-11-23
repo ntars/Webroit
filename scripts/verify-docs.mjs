@@ -288,17 +288,17 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
 // 3. 工具数量
 {
   const t = await toolStats();
-  if (!/当前 26 项功能/.test(readme)) fail('README 工具总数声明', 26, null, '未找到「当前 26 项功能」');
-  else if (t.perBrand === 26) pass('品牌设备工具数', 26);
-  else fail('品牌设备工具数', t.perBrand, 26);
+  if (!/当前 39 项功能/.test(readme)) fail('README 工具总数声明', 39, null, '未找到「当前 39 项功能」');
+  else if (t.perBrand === 39) pass('品牌设备工具数', 39);
+  else fail('品牌设备工具数', t.perBrand, 39);
 
-  if (!/原生 Android 设备显示 24 项/.test(readme)) fail('24 项分支说明', 24, null, '未找到');
-  else if (t.generic === 24) pass('通用设备工具数', 24);
-  else fail('通用设备工具数', t.generic, 24);
+  if (!/原生 Android 设备显示 37 项/.test(readme)) fail('37 项分支说明', 37, null, '未找到');
+  else if (t.generic === 37) pass('通用设备工具数', 37);
+  else fail('通用设备工具数', t.generic, 37);
 
-  if (!/34 个 `Tool` 对象/.test(readme)) fail('Tool 对象总数声明', t.total, null, '未找到「34 个 Tool 对象」');
-  else if (t.total === 34) pass('Tool 对象总数', 34);
-  else fail('Tool 对象总数', t.total, 34);
+  if (!/47 个 `Tool` 对象/.test(readme)) fail('Tool 对象总数声明', t.total, null, '未找到「47 个 Tool 对象」');
+  else if (t.total === 47) pass('Tool 对象总数', 47);
+  else fail('Tool 对象总数', t.total, 47);
 
   if (t.brands !== 5) fail('品牌数', t.brands, 5, '文档按 5 个品牌描述');
   else pass('品牌数', 5);
