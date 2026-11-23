@@ -17,18 +17,30 @@ import { detectVendor, type VendorId } from '@/tools/registry';
 
 import { AppService } from '@/services/app.service';
 import { BatteryService } from '@/services/battery.service';
+import { CaptureService } from '@/services/capture.service';
+import { ConnectionService } from '@/services/connection.service';
+import { DiagnosticService } from '@/services/diagnostic.service';
 import { DeviceService } from '@/services/device.service';
 import { DisplayService } from '@/services/display.service';
 import { FileService } from '@/services/file.service';
+import { MonitorService } from '@/services/monitor.service';
+import { NetworkService } from '@/services/network.service';
+import { PermissionService } from '@/services/permission.service';
 import { RollbackService } from '@/services/rollback.service';
 import { SystemService } from '@/services/system.service';
 import { VendorService } from '@/services/vendor.service';
 
 export { AppService } from '@/services/app.service';
 export { BatteryService } from '@/services/battery.service';
+export { CaptureService } from '@/services/capture.service';
+export { ConnectionService } from '@/services/connection.service';
+export { DiagnosticService, type LogcatOptions, type LogcatResult } from '@/services/diagnostic.service';
 export { DeviceService } from '@/services/device.service';
 export { DisplayService, COMMON_KEYS, type KeyOption } from '@/services/display.service';
 export { FileService, type InstallOptions, type InstallResult } from '@/services/file.service';
+export { MonitorService, type PerformanceSnapshot } from '@/services/monitor.service';
+export { NetworkService, type NetworkSnapshot } from '@/services/network.service';
+export { PermissionService, type PermissionInfo } from '@/services/permission.service';
 export { RollbackService, type RollbackReport, type RollbackStep } from '@/services/rollback.service';
 export { SystemService, STATUS_ICON_SLOTS, type TuningState } from '@/services/system.service';
 export { VendorService, type BloatItem, type BloatState, type VendorSetting } from '@/services/vendor.service';
@@ -55,6 +67,12 @@ export interface Services {
   files: FileService;
   system: SystemService;
   battery: BatteryService;
+  diagnostic: DiagnosticService;
+  monitor: MonitorService;
+  network: NetworkService;
+  connection: ConnectionService;
+  capture: CaptureService;
+  permissions: PermissionService;
   vendorService: VendorService;
   rollback: RollbackService;
 }
@@ -97,6 +115,12 @@ export function createServices(
     files: new FileService(shell, session.capabilities.sdk),
     system: new SystemService(shell),
     battery: new BatteryService(shell),
+    diagnostic: new DiagnosticService(shell),
+    monitor: new MonitorService(shell),
+    network: new NetworkService(shell, session.capabilities),
+    connection: new ConnectionService(shell),
+    capture: new CaptureService(shell),
+    permissions: new PermissionService(shell, session.capabilities.sdk),
     vendorService: new VendorService(shell, vendor),
     rollback: new RollbackService(shell),
   };

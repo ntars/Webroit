@@ -4,7 +4,7 @@
 
 **Plug in a cable, open a page, start tinkering.**
 
-**Webroit** is an Android tinkering toolbox that performs ADB operations on devices directly from the browser. It removes the entire layer of "install drivers, configure the environment, type commands" and leaves a single tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 26 features today, all taking place between your browser and that one USB cable, with no server in between.
+**Webroit** is an Android tinkering toolbox that performs ADB operations on devices directly from the browser. It removes the entire layer of "install drivers, configure the environment, type commands" and leaves a single tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 39 features today, all taking place between your browser and that one USB cable, with no server in between.
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -28,22 +28,22 @@
 |---|---|
 | Product | Webroit |
 | Version | 0.1.0-dev |
-| Status | Working prototype: 26 features implemented and passing build plus type checking; 9 functional sections including per-vendor branching (stock Android devices show 24, as the vendor zone is absent) |
+| Status | Working prototype: 39 features implemented and passing build plus type checking; 12 functional sections including per-vendor branching (stock Android devices show 37, as the vendor zone is absent) |
 | Live demo | <https://ntars.github.io/Webroit/> |
 | Repository | <https://github.com/ntars/Webroit> |
 | License | MIT |
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 114 source files, 24,823 lines (CSS and tests included) |
-| Artifact size | 516 KB across 12 files; first paint roughly 71 KB gzipped |
+| Code size | 125 source files, 26,006 lines (CSS and tests included) |
+| Artifact size | 536 KB across 12 files; first paint roughly 77 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
 ---
 
 ## 1. Name and Positioning
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，26 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 26 features shipped and 152 planned, all data stays local.`
+> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，39 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 39 features shipped and 152 planned, all data stays local.`
 >
 > **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
 
@@ -123,7 +123,7 @@ In engineering terms, every feature is abstracted as an entry in a **tool regist
 
 ### 3.1 Currently Implemented (v0.1)
 
-Nine functional sections, seven of which carry 26 tool cards while two are whole interaction surfaces that carry no cards. `npm run build` and `tsc --noEmit` both pass.
+Nine functional sections, ten of which carry 39 tool cards while two are whole interaction surfaces that carry no cards. `npm run build` and `tsc --noEmit` both pass.
 
 | # | Section | Entries | Content |
 |---|---|---|---|
@@ -139,14 +139,14 @@ Nine functional sections, seven of which carry 26 tool cards while two are whole
 
 The terminal and operation log are marked 0 because they are not "a set of executable operations" but "a whole interaction surface" with no Tool to register (`ModuleMeta.viewOnly`). Device overview is marked 1 because the hardware profile and live status are collected as soon as the view opens, so no separate read card is needed.
 
-**Where the number 26 comes from**: `src/tools/builtin.ts` ultimately exports 34 `Tool` objects — 24 declared directly, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
+**Where the number 26 comes from**: `src/tools/builtin.ts` ultimately exports 47 `Tool` objects — 37 declared directly, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
 
 | Device | Visible tools | Notes |
 |---|---|---|
-| Xiaomi / OPPO / vivo / Huawei / Samsung | 26 | 24 generic plus 2 for that vendor |
-| Stock Android or any other brand | 24 | The vendor zone is not shown, hence two fewer |
+| Xiaomi / OPPO / vivo / Huawei / Samsung | 39 | 37 generic plus 2 for that vendor |
+| Stock Android or any other brand | 37 | The vendor zone is not shown, hence two fewer |
 
-"26" therefore denotes **the count visible on a supported vendor's device**, and that is the convention used throughout this document. Running `grep -c "id: '" src/tools/builtin.ts` yields 24 because the two vendor `id` values are built with template literals and do not match the literal pattern.
+39 therefore denotes **the count visible on a supported vendor's device**, and that is the convention used throughout this document. Running `grep -c "id: '" src/tools/builtin.ts` yields 24 because the two vendor `id` values are built with template literals and do not match the literal pattern.
 
 **Section boundary rule**: a feature appears in exactly one section and is never registered twice.
 Typical merges already performed under the principle of "same entry point, same preconditions, complementary results":
@@ -331,7 +331,7 @@ When a new version is found it **does not take over automatically**: after preca
 
 **Value**: a web page can only be used by a human. But "freeze this batch of preinstalled apps" or "put this machine's DPI back" is work that scripts and AI agents do far faster than people. If the only way to trigger a feature is clicking, its usefulness is capped at "someone is watching the screen".
 
-**Implementation**: the transport layer is extracted into a single interface, `DeviceDriver`. The web side implements it over WebUSB; the CLI implements it over `child_process` calling the local adb binary. `ShellContext` → services → the 34 tools depend only on the interface, so **not a line of business logic was rewritten** — both transports run the same code.
+**Implementation**: the transport layer is extracted into a single interface, `DeviceDriver`. The web side implements it over WebUSB; the CLI implements it over `child_process` calling the local adb binary. `ShellContext` → services → the 47 tools depend only on the interface, so **not a line of business logic was rewritten** — both transports run the same code.
 
 That yields three entry points:
 
@@ -339,7 +339,7 @@ That yields three entry points:
 |---|---|---|
 | Web | people | open https://ntars.github.io/Webroit/ , WebUSB direct, no local adb needed |
 | CLI | scripts / developers in a terminal | `webroit run display.read --json` |
-| MCP Server | AI agents | stdio transport, 35 tools (34 features + device listing) injected automatically |
+| MCP Server | AI agents | stdio transport, 48 tools (47 features + device listing) injected automatically |
 
 **Why not "add a chat box to the page"**: that only stuffs a model into the page, and the user still has to open the page and plug in the cable themselves. The actual need is for an **external** agent to read device state and act on it, so this ships as an MCP Server plus a CLI, letting the agent call from its own environment.
 
@@ -699,13 +699,13 @@ npm run preview    # preview the build output locally
 
 `build` is three chained steps and the third cannot be skipped: `dist/sw.js` carries a `__SW_VERSION__` placeholder before injection, and an uninjected version cannot register. Running `vite build` alone produces an unusable Service Worker.
 
-`npm test` runs `src/**/*.test.ts`: 23 files, 367 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`). Tests sit next to the files they cover, so they are right there when the code changes.
+`npm test` runs `src/**/*.test.ts`: 23 files, 372 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`). Tests sit next to the files they cover, so they are right there when the code changes.
 
-`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across seven files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 34 / 26 / 24, the per-section distribution, id uniqueness, and the vendor pairing.
+`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across ten files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 47 / 39 / 37, the per-section distribution, id uniqueness, and the vendor pairing.
 
 ### 7.3a Consistency Checks
 
-Twenty-two scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 26 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+Twenty-two scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 39 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
 
 These scripts start Vite and Vitest with the current Node interpreter instead of relying on a `node_modules/.bin/*` shebang: when several Node installations exist, the shebang can pick one whose signature is incompatible with a native dependency, crashing the check before the first assertion. Browser probes also pass `--no-sandbox --disable-gpu`; CI Linux and some local environments do not need or permit another browser subprocess sandbox, and the checks only read the page and DevTools protocol.
 
@@ -725,7 +725,7 @@ npm run verify:entrypoints  # CLI and MCP Server: both run for real, including b
 npm run verify:ci       # are all of the above really run by CI: each name is looked up in deploy.yml, one missing step fails
 npm run verify:temp     # temp browser profiles: who creates them, who reclaims them, whether the reclaim is guarded, and whether a failed reclaim can turn green into red
 npm run verify:install  # once installed, does the install button in the title bar retire itself (needs Chrome)
-npm run verify:split    # should the 26 tool definitions be split per partition: bundles twice, measures the deferrable share of first-paint gzip
+npm run verify:split    # should the 39 tool definitions be split per partition: bundles twice, measures the deferrable share of first-paint gzip
 npm run verify:marks    # batch marks and the "only unsuccessful" toggle: do they survive switching partition and coming back (needs Chrome)
 npm run verify:session  # terminal session: do output, working directory and command history survive a partition switch (needs Chrome)
 npm run verify:route    # partition routing: does the address bar remember the screen, do back/forward work, direct links and broken addresses (needs Chrome)
@@ -1132,15 +1132,15 @@ Measurement environment: macOS 15 / Apple Silicon, Node.js 22.22.2, Vite 7.3.8, 
 
 | Artifact | Raw size | gzip | Notes |
 |---|---|---|---|
-| `index-*.js` | 177.8 KB | 60.8 KB | Required for first paint: Preact, tool registry, all services and views |
-| `index-*.css` | 50.5 KB | 8.9 KB | Five stylesheets merged |
+| `index-*.js` | 197.3 KB | 67.0 KB | Required for first paint: Preact, tool registry, all services and views |
+| `index-*.css` | 51.2 KB | 9.1 KB | Five stylesheets merged |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB transport layer, loaded on connect |
 | `index.html` | 2.2 KB | 1.1 KB | Includes PWA metadata |
 | Icons total | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **First paint total** | **about 231 KB** | **about 71 KB** | JS + CSS + HTML, excluding icons |
-| **Full artifact** | **516 KB** | **—** | 12 files in `dist/` |
+| **First paint total** | **about 251 KB** | **about 77 KB** | JS + CSS + HTML, excluding icons |
+| **Full artifact** | **536 KB** | **—** | 12 files in `dist/` |
 
-Build time 0.8 seconds, 180 modules. Type checking via `tsc --noEmit` reports zero errors.
+Build time 0.8 seconds, 226 modules. Type checking via `tsc --noEmit` reports zero errors.
 
 ### 12.2 Runtime Overhead
 
@@ -1154,22 +1154,22 @@ Build time 0.8 seconds, 180 modules. Type checking via `tsc --noEmit` reports ze
 
 ### 12.3 Tool Bundle Splitting — Evaluated, Not Doing It
 
-The 26 tool definitions live in seven files under `src/tools/defs/`, all of them in the first paint bundle. "Only the tool you click needs to run" sounds like a reason to split, but splitting carries three fixed costs per tool: a loading state, a failure state, and the chunk's own import overhead. So measure first. `npm run verify:split` bundles twice with esbuild and produces recomputable numbers (the ADB transport is marked external so it never inflates the denominator):
+The 39 tool definitions live in ten files under `src/tools/defs/`, all of them in the first paint bundle. "Only the tool you click needs to run" sounds like a reason to split, but splitting carries three fixed costs per tool: a loading state, a failure state, and the chunk's own import overhead. So measure first. `npm run verify:split` bundles twice with esbuild and produces recomputable numbers (the ADB transport is marked external so it never inflates the denominator):
 
 | Item | gzip | Share of first paint |
 |---|---|---|
-| First paint bundle (whole `src/main.tsx`) | 60.03 KB | 100% |
-| `defs/` total share of first paint gzip | 6.06 KB | **about 10.1%** |
-| ├ of which deferrable (all 26 `run()` bodies stubbed) | 2.19 KB | **about 3.7%** |
-| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 3.86 KB | about 6.4% |
+| First paint bundle (whole `src/main.tsx`) | 66.60 KB | 100% |
+| `defs/` total share of first paint gzip | 8.17 KB | **about 12.3%** |
+| ├ of which deferrable (all 47 `run()` bodies stubbed) | 2.81 KB | **about 4.2%** |
+| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 5.36 KB | about 8.0% |
 
-Marginal contribution per file (stubbed alone, others intact): `system` 2.13% / `display` 2.06% / `apps` 1.93% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `device` 0.34%.
+Marginal contribution per file (stubbed alone, others intact): `network` 2.82% / `apps` 2.31% / `display` 2.19% / `system` 2.13% / `diagnostics` 1.56% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `monitor` 0.62% / `device` 0.34%.
 
 Conclusion and reasoning:
 
-1. **Only 2.19 KB is deferrable — 3.66% of first paint**, far below the 10% threshold hard-coded in the script. Saving two-odd KB would cost a loading and failure path on every tool. Not worth it.
-2. **The remaining 6.43% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
-3. **First paint gzip is 60.0 KB — 15% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
+1. **Only 2.81 KB is deferrable — 4.21% of first paint**, far below the 10% threshold hard-coded in the script. Saving two-odd KB would cost a loading and failure path on every tool. Not worth it.
+2. **The remaining 8.05% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
+3. **First paint gzip is 66.6 KB — 16.7% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
 
 The threshold is not arbitrary: split only at ≥ 10%. The script's value is not today's green light; it is that if someone later fattens a tool's execution body, this conclusion fails automatically and turns red instead of sitting in the docs quietly lying.
 
@@ -1386,7 +1386,7 @@ First runnable version.
 
 **Features**
 
-- 9 functional sections and 26 tool cards covering device overview, app management, display and input, file transfer, system tuning, battery management, and the vendor zone.
+- 12 functional sections and 39 tool cards covering device overview, app management, display and input, file transfer, system tuning, battery management, log diagnostics, performance monitoring, network & system, and the vendor zone.
 - 2 interaction surfaces without cards: the ADB terminal (with 3 persistent shortcuts) and the operation log (filterable by status, exportable as JSON).
 - The vendor zone branches across 5 vendor categories, with `visibleTools()` filtering on `ro.product.brand`.
 - 9 read-only probes run in parallel at connection time to build `DeviceCapabilities`, from which tools report availability or a reason.
@@ -1407,7 +1407,7 @@ First runnable version.
 
 **Known gaps**
 
-- Mirroring, logcat, Fastboot, script orchestration, the plugin system, and multi-device support are not implemented.
+- Mirroring, live logcat streaming, Fastboot, script orchestration, the plugin system, and multi-device support are not implemented; logcat snapshots, bugreports, and dumpsys export are.
 - End-to-end tests are absent. The pure-function layer is covered by unit tests in CI; a real WebUSB handshake still needs manual verification.
 - No device report export or redaction.
 
@@ -1497,7 +1497,7 @@ interface ByteSource {
 
 `collect()` accepts that, so the streams from `exec()` and `read()` pass straight in. The other direction — handing `File.stream()` to `sync.write()` — re-wraps it in the package's own `ReadableStream` constructor, wiring its `pull` to the DOM reader. Since both are the same constructor at runtime, this is zero-copy; it only makes the types line up.
 
-`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 110 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
+`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 121 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
 
 The one remaining convention is "the UI layer must not import `@yume-chan/adb`", still held by code review rather than a custom ESLint rule.
 

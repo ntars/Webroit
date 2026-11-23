@@ -28,6 +28,9 @@ import { displayTools } from '@/tools/defs/display';
 import { fileTools } from '@/tools/defs/files';
 import { systemTools } from '@/tools/defs/system';
 import { batteryTools } from '@/tools/defs/battery';
+import { diagnosticTools } from '@/tools/defs/diagnostics';
+import { monitorTools } from '@/tools/defs/monitor';
+import { networkTools } from '@/tools/defs/network';
 import { vendorToolsAll } from '@/tools/defs/vendor';
 
 /**
@@ -47,5 +50,8 @@ export const BUILTIN_TOOLS: Tool[] = [
   ...fileTools,
   ...systemTools,
   ...batteryTools,
+  ...diagnosticTools,
+  ...monitorTools,
+  ...networkTools,
   ...vendorToolsAll,
 ];

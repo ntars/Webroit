@@ -331,7 +331,7 @@ export class Driver implements DeviceDriver {
 
   /** 发一条原始 ADB 服务请求（tcpip / usb / reboot 等） */
   async control(service: string): Promise<string> {
-    if (!/^(?:tcpip:\d+|usb:|reboot:[\w-]*)$/.test(service)) {
+    if (!/^(?:tcpip:\d+|usb:|reboot:[\w-]*|forward:tcp:\d+;(?:tcp:\d+|localabstract:[\w.-]+|unix:[\w/.-]+)|killforward:tcp:\d+)$/.test(service)) {
       throw new Error('无效的设备服务');
     }
     const socket = await this.#adb.createSocket(service);

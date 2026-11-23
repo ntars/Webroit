@@ -4,7 +4,7 @@
 
 **插上数据线，打开网页，就能玩机。**
 
-**Webroit** 是一个在浏览器里直接对 Android 设备执行 ADB 操作的玩机工具箱。它把「装驱动、配环境、敲命令」这一整层从用户侧删掉，只留下一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断 —— 当前 26 项功能，全部在你的浏览器和那根数据线之间完成，不经过任何服务器。
+**Webroit** 是一个在浏览器里直接对 Android 设备执行 ADB 操作的玩机工具箱。它把「装驱动、配环境、敲命令」这一整层从用户侧删掉，只留下一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断 —— 当前 39 项功能，全部在你的浏览器和那根数据线之间完成，不经过任何服务器。
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -28,22 +28,22 @@
 |---|---|
 | 产品 | Webroit |
 | 版本 | 0.1.0-dev |
-| 状态 | 可运行原型：26 项功能已实现并通过构建与类型检查，9 个功能分区含品牌差异分流（原生 Android 设备显示 24 项，品牌专区不出现） |
+| 状态 | 可运行原型：39 项功能已实现并通过构建与类型检查，12 个功能分区含品牌差异分流（原生 Android 设备显示 37 项，品牌专区不出现） |
 | 在线试用 | <https://ntars.github.io/Webroit/> |
 | 仓库 | <https://github.com/ntars/Webroit> |
 | 授权 | MIT |
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 114 个源文件、24,823 行（含 CSS 与测试） |
-| 产物规模 | 516 KB / 12 个文件，首屏 gzip 约 71 KB |
+| 代码规模 | 125 个源文件、26,006 行（含 CSS 与测试） |
+| 产物规模 | 536 KB / 12 个文件，首屏 gzip 约 77 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
 ---
 
 ## 一、项目名称与定位
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，26 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 26 features shipped and 152 planned, all data stays local.`
+> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，39 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 39 features shipped and 152 planned, all data stays local.`
 >
 > **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
 
@@ -123,7 +123,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 ### 3.1 当前已实现（v0.1）
 
-9 个功能分区，其中 7 个承载 26 项工具卡片，2 个是不承载卡片的整块交互界面。`npm run build` 与 `tsc --noEmit` 全部通过。
+9 个功能分区，其中 10 个承载 39 项工具卡片，2 个是不承载卡片的整块交互界面。`npm run build` 与 `tsc --noEmit` 全部通过。
 
 | # | 分区 | 条目 | 内容 |
 |---|---|---|---|
@@ -139,14 +139,14 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 终端与操作记录标 0 是因为它们不是「一组可执行操作」，而是「一整块交互界面」，没有 Tool 可注册（`ModuleMeta.viewOnly`）。设备总览标 1 是因为硬件画像与实际状态由视图进入即采集，不再单独放读取卡片。
 
-**26 这个数字怎么来的**：`src/tools/builtin.ts` 最终导出 34 个 `Tool` 对象 —— 24 个直接声明，加品牌专区的 10 个。后者由 `vendorTools()` 按模板生成（`vendor.{id}.scan` 与 `vendor.{id}.disable`），5 个品牌各 2 个。`visibleTools()` 按当前设备品牌过滤，所以：
+**26 这个数字怎么来的**：`src/tools/builtin.ts` 最终导出 47 个 `Tool` 对象 —— 37 个直接声明，加品牌专区的 10 个。后者由 `vendorTools()` 按模板生成（`vendor.{id}.scan` 与 `vendor.{id}.disable`），5 个品牌各 2 个。`visibleTools()` 按当前设备品牌过滤，所以：
 
 | 设备 | 可见工具数 | 说明 |
 |---|---|---|
-| 小米 / OPPO / vivo / 华为 / 三星 | 26 | 24 个通用 + 本品牌 2 个 |
-| 原生 Android 或其他品牌 | 24 | 品牌专区不显示，少 2 个 |
+| 小米 / OPPO / vivo / 华为 / 三星 | 39 | 37 个通用 + 本品牌 2 个 |
+| 原生 Android 或其他品牌 | 37 | 品牌专区不显示，少 2 个 |
 
-因此「26」指**品牌设备上的可见数**，是文档通篇采用的口径。用 `grep -c "id: '" src/tools/builtin.ts` 得到 24，是因为 vendor 的两个 `id` 用模板字符串拼接，不匹配字面量。
+因此「39」指**品牌设备上的可见数**，是文档通篇采用的口径。用 `grep -c "id: '" src/tools/builtin.ts` 得到 24，是因为 vendor 的两个 `id` 用模板字符串拼接，不匹配字面量。
 
 **分区边界原则**：一个功能只出现在一个分区，不重复登记。
 已经按「同一入口、同一前置条件、结果互补」合并过的典型例子：
@@ -333,7 +333,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 **价值**：网页只能人用。但「批量冻结这批预装」「把这台机器的 DPI 调回去」这类事，脚本和 AI agent 做起来比人快得多。功能如果只能通过点击触发，就等于把它的用途限制在「有人盯着屏幕」的场景里。
 
-**实现方式**：把传输层抽成一份接口 `DeviceDriver`，网页侧用 WebUSB 实现，命令行侧用 `child_process` 调本机 adb 实现。`ShellContext` → services → 34 个工具全部只依赖接口，因此**业务逻辑一行都没重写**，两种传输上是同一份代码。
+**实现方式**：把传输层抽成一份接口 `DeviceDriver`，网页侧用 WebUSB 实现，命令行侧用 `child_process` 调本机 adb 实现。`ShellContext` → services → 47 个工具全部只依赖接口，因此**业务逻辑一行都没重写**，两种传输上是同一份代码。
 
 由此得到三种入口：
 
@@ -341,7 +341,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 |---|---|---|
 | 网页 | 人 | 打开 https://ntars.github.io/Webroit/ ，WebUSB 直连，不需要本机 adb |
 | 命令行 | 脚本 / 终端里的开发者 | `webroit run display.read --json` |
-| MCP Server | AI agent | stdio 传输，35 个工具（34 功能 + 设备列举）自动注入 |
+| MCP Server | AI agent | stdio 传输，48 个工具（47 功能 + 设备列举）自动注入 |
 
 **为什么不是「在网页里加个聊天框」**：那只是把模型塞进页面，用户还得自己打开页面、自己插线。真正的需求是让**外部** agent 能直接读设备状态、执行操作，所以做成 MCP Server 与 CLI，让 agent 在自己的环境里调用。
 
@@ -702,13 +702,13 @@ npm run preview    # 本地预览构建产物
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 23 个文件、367 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 23 个文件、372 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
-其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 34 / 26 / 24 三个数字、分区分布、id 唯一性与品牌配对。
+其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 47 / 39 / 37 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-二十二份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「26 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+二十二份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「39 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 这些脚本一律用当前 Node 解释器启动 Vite 与 Vitest，而不是直接执行 `node_modules/.bin/*` 的 shebang；机器上装了多个 Node 时，后者可能选中一个与原生依赖签名不兼容的版本，让校验在测试还没开始时就崩掉。起无头 Chrome 的脚本还会带 `--no-sandbox --disable-gpu`：CI 的 Linux 与部分本机环境不需要也不允许浏览器再建一层子进程沙箱，校验只读取页面与 DevTools 协议，关掉这层不影响判据。
 
@@ -729,7 +729,7 @@ npm run verify:ci       # 上面这些脚本是不是真的都在 CI 里跑：�
 npm run verify:temp     # 临时浏览器目录：谁建、谁收、收的时候有没有兜底，以及清理失败会不会把绿灯改成红灯
 npm run verify:unload   # 有操作在跑时关页会不会被拦、点「立即刷新」会不会先问（需 Chrome）
 npm run verify:install  # 装完之后顶栏的「安装」按钮会不会自己收起来（需 Chrome）
-npm run verify:split    # 26 个工具的定义该不该按分区拆包：打两次包量可延后部分占首屏 gzip 的比例
+npm run verify:split    # 39 个工具的定义该不该按分区拆包：打两次包量可延后部分占首屏 gzip 的比例
 npm run verify:marks    # 批量标记与「只看未成功」：切走分区再回来还在不在（需 Chrome）
 npm run verify:session  # 终端会话：输出 / 工作目录 / 命令历史切走分区再回来还在不在（需 Chrome）
 npm run verify:route    # 分区路由：地址栏记不记得这一屏、后退前进走不走得通、外链与坏地址（需 Chrome）
@@ -780,7 +780,7 @@ npm run build:cli      # 打包 bin/webroit 与 bin/webroit-mcp，并重新生�
 
 ```bash
 webroit devices                                  # 列出本机 adb 可见设备
-webroit tools --verbose                          # 34 个功能与各自参数
+webroit tools --verbose                          # 47 个功能与各自参数
 webroit run display.read --json                  # 执行，--json 供脚本解析
 webroit run apps.control --package=com.x --action=freeze --allow-dangerous
 webroit shell "dumpsys battery"                  # 逃生口：跑任意 adb shell 命令
@@ -1032,7 +1032,7 @@ interface DeviceCapabilities {
 2. 在 `src/tools/defs/` 里对应分区文件的数组里加一个 `Tool` 对象（新分区则新建文件，并在 `builtin.ts` 的 `BUILTIN_TOOLS` 里展开）。
 3. 若属于新分区，在 `registry.ts` 的 `MODULES` 里加一条并补 `ModuleId`。
 
-`ModuleView`、`ToolCard`、侧边栏、终端输出、审计记录**均不需要改动**。v0.1 的 26 个工具全部由这同一套机制驱动。
+`ModuleView`、`ToolCard`、侧边栏、终端输出、审计记录**均不需要改动**。v0.1 的 39 个工具全部由这同一套机制驱动。
 
 ### 10.7 插件系统的现状
 
@@ -1156,15 +1156,15 @@ Webroit/
 
 | 产物 | 原始体积 | gzip | 说明 |
 |---|---|---|---|
-| `index-*.js` | 177.8 KB | 60.8 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
-| `index-*.css` | 50.5 KB | 8.9 KB | 五份样式表合并后 |
+| `index-*.js` | 197.3 KB | 67.0 KB | 首屏必需：Preact、工具注册表、全部服务与界面 |
+| `index-*.css` | 51.2 KB | 9.1 KB | 五份样式表合并后 |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB 传输层，连接时才加载 |
 | `index.html` | 2.2 KB | 1.1 KB | 含 PWA 元信息 |
 | 图标合计 | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **首屏合计** | **约 231 KB** | **约 71 KB** | JS + CSS + HTML，不含图标 |
-| **全量产物** | **516 KB** | **—** | `dist/` 12 个文件 |
+| **首屏合计** | **约 251 KB** | **约 77 KB** | JS + CSS + HTML，不含图标 |
+| **全量产物** | **536 KB** | **—** | `dist/` 12 个文件 |
 
-构建耗时 0.8 秒，模块数 180。类型检查 `tsc --noEmit` 零错误。
+构建耗时 0.8 秒，模块数 226。类型检查 `tsc --noEmit` 零错误。
 
 ### 12.2 运行时开销
 
@@ -1178,22 +1178,22 @@ Webroit/
 
 ### 12.3 工具体积拆包评估（已评估、不做）
 
-26 个工具的定义分在 `src/tools/defs/` 七个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
+47 个工具的定义分在 `src/tools/defs/` 十个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
 
 | 项 | gzip | 占首屏 |
 |---|---|---|
-| 首屏包（`src/main.tsx` 整份） | 60.03 KB | 100% |
-| `defs/` 合计占首屏 gzip | 6.06 KB | **约 10.1%** |
-| ├ 其中可延后（只把 26 处 `run()` 执行体换成空函数） | 2.19 KB | **约 3.7%** |
-| └ 摘不掉的元数据（`id` / `params` / `available` / `module`） | 3.86 KB | 约 6.4% |
+| 首屏包（`src/main.tsx` 整份） | 66.60 KB | 100% |
+| `defs/` 合计占首屏 gzip | 8.17 KB | **约 12.3%** |
+| ├ 其中可延后（只把 47 处 `run()` 执行体换成空函数） | 2.81 KB | **约 4.2%** |
+| └ 摘不掉的元数据（`id` / `params` / `available` / `module`） | 5.36 KB | 约 8.0% |
 
-逐份边际贡献（单独摘除、其余保留）：`system` 2.13% / `display` 2.06% / `apps` 1.93% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `device` 0.34%。
+逐份边际贡献（单独摘除、其余保留）：`network` 2.82% / `apps` 2.31% / `display` 2.19% / `system` 2.13% / `diagnostics` 1.56% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `monitor` 0.62% / `device` 0.34%。
 
 结论与依据：
 
-1. **能延后的只有 2.19 KB，占首屏 3.66%**，远低于脚本里写死的 10% 门槛。省下这两个多 KB 要换每个工具的加载态与失败路径，不划算。
-2. **剩下 6.43% 摘不掉**。侧边栏分类靠 `module`、表单靠 `params` 生成、置灰与否靠 `available()` —— 这些在渲染列表那一刻就要用，拆进懒加载块等于把首屏推到点击之后。真正能延后的只有 `run()`，而它只占三分之一。
-3. **首屏 gzip 60.0 KB，占 400 KB 预算的 15%**，余量充足。这项收益低，记录在案即可。
+1. **能延后的只有 2.81 KB，占首屏 4.21%**，远低于脚本里写死的 10% 门槛。省下这两个多 KB 要换每个工具的加载态与失败路径，不划算。
+2. **剩下 8.05% 摘不掉**。侧边栏分类靠 `module`、表单靠 `params` 生成、置灰与否靠 `available()` —— 这些在渲染列表那一刻就要用，拆进懒加载块等于把首屏推到点击之后。真正能延后的只有 `run()`，而它只占三分之一。
+3. **首屏 gzip 66.6 KB，占 400 KB 预算的 16.7%**，余量充足。这项收益低，记录在案即可。
 
 门槛不是拍脑袋：≥ 10% 才值得拆。脚本的价值不在今天给出绿灯，而在于有人给工具执行体加了大段逻辑之后，这个结论会自动失效并打红，而不是静静躺在文档里骗人。
 
@@ -1270,7 +1270,7 @@ grep -rhoE "https?://[a-zA-Z0-9._/-]+" dist/ | sort -u          # 仅剩 5 条�
 
 所以卡片上的「中止」走 `ShellContext.runScoped()`：它把一次操作的取消信号登记进上下文，该操作期间发出的所有命令自动组合这个信号，作用域结束（成功 / 失败 / 中止）就注销。`verify:copy` 会断言卡片确实用它包住执行，并反向禁止卡片调 `shell.abort()`。
 
-这一层是必须的，不能靠「让每个工具自己把 signal 传下去」：26 个工具里只有 2 个（文件安装、文件传输）真的把 `ToolContext.signal` 交给服务层，其余 24 个写的是 `run({ input })`，直接 `requireServices().apps.disable(...)`。命令最终都走 `shell()`，而 `shell()` 只认自己的信号 —— 于是「冻结一个应用」时点中止，卡片上的转圈停了（界面说「已取消」），底层命令继续跑到自己回来或 USB 超时，设备照旧被改。
+这一层是必须的，不能靠「让每个工具自己把 signal 传下去」：39 个工具里只有 2 个（文件安装、文件传输）真的把 `ToolContext.signal` 交给服务层，其余 24 个写的是 `run({ input })`，直接 `requireServices().apps.disable(...)`。命令最终都走 `shell()`，而 `shell()` 只认自己的信号 —— 于是「冻结一个应用」时点中止，卡片上的转圈停了（界面说「已取消」），底层命令继续跑到自己回来或 USB 超时，设备照旧被改。
 
 注销的时机比登记更容易写错。挂在 `runScoped()` 的 `finally` 上不对：race 输掉时（用户点了中止）外层立刻拿到控制权并跑 finally，而内层代码其实还在往下跑，它后面发的命令就都落在作用域之外，一条条照发不误 —— 表现恰好是「界面已经停了，日志里还在出新命令」。正确的挂法在内层任务自己的 `finally` 上，外层只负责把控制权立刻还给调用方。这条是被单测逼出来的，不是想出来的。
 
@@ -1382,7 +1382,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | # | 项 | 现状 |
 |---|---|---|
 | 1 | 投屏（scrcpy） | 未实现，`public/scrcpy-server` 不存在 |
-| 2 | 实时 logcat | 未实现，仅终端可手动执行 |
+| 2 | 实时 logcat 流 | 未实现；已提供可保存的 logcat 快照，实时流仍仅终端可手动执行 |
 | 3 | Fastboot / 刷机 | 未实现 |
 | 4 | 脚本编排与定时 | 未实现 |
 | 5 | 插件系统 | 未实现，见 10.7 |
@@ -1410,7 +1410,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 **功能**
 
-- 9 个功能分区、26 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、品牌专区。
+- 12 个功能分区、39 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、日志诊断、性能监控、网络与系统、品牌专区。
 - 2 个不承载卡片的交互界面：ADB 终端（含 3 条常驻快捷命令）、操作记录（可按状态筛选并导出 JSON）。
 - 品牌专区按 5 类厂商分流，`visibleTools()` 依据 `ro.product.brand` 过滤。
 - 连接时并行执行 9 条只读探针，生成 `DeviceCapabilities`，工具据此返回可用或不可用原因。
@@ -1431,7 +1431,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 **已知不足**
 
-- 投屏、logcat、Fastboot、脚本编排、插件系统、多设备均未实现。
+- 投屏、实时 logcat 流、Fastboot、脚本编排、插件系统、多设备均未实现；logcat 快照、bugreport、dumpsys 导出已实现。
 - 端到端测试缺席。纯函数层已有单元测试并接入 CI，真实 WebUSB 握手仍需人工验证。
 - 无设备报告导出与脱敏。
 
@@ -1520,7 +1520,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 110 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 121 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 

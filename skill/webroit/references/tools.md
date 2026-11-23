@@ -2,18 +2,21 @@
 
 > 本文件由 `scripts/gen-skill-docs.mjs` 从代码自动生成，请勿手改。
 
-共 34 个工具：通用 24 个，每台设备可用 26 个，覆盖 5 个品牌。
+共 47 个工具：通用 37 个，每台设备可用 39 个，覆盖 5 个品牌。
 
-风险分布：只读 11 · 可逆 7 · 需确认 11 · 高危 5
+风险分布：只读 18 · 可逆 11 · 需确认 13 · 高危 5
 
 ## 索引
 
 - **设备总览**：`device.reboot`
-- **应用管理**：`apps.batch`、`apps.control`、`apps.data`、`apps.inspect`、`apps.installState`、`apps.lock`
-- **显示与输入**：`display.input`、`display.read`、`display.screenshot`、`display.write`
+- **应用管理**：`apps.batch`、`apps.control`、`apps.data`、`apps.inspect`、`apps.installState`、`apps.lock`、`apps.permissions`
+- **显示与输入**：`display.input`、`display.read`、`display.record`、`display.screenshot`、`display.write`
 - **文件传输**：`files.extract`、`files.install`、`files.list`、`files.transfer`
 - **系统调校**：`system.emergency`、`system.immersive`、`system.read`、`system.rollback`、`system.statusIcons`、`system.wifi`、`system.write`
 - **电池管理**：`battery.restore`、`battery.simulate`
+- **日志诊断**：`diagnostics.bugreport`、`diagnostics.dump`、`diagnostics.logcat`
+- **性能监控**：`monitor.processes`、`monitor.snapshot`
+- **网络与系统**：`network.dns`、`network.forward`、`network.props`、`network.snapshot`、`network.tcpip`、`network.timezone`
 - **品牌专区**：`vendor.huawei.disable`、`vendor.huawei.scan`、`vendor.oppo.disable`、`vendor.oppo.scan`、`vendor.samsung.disable`、`vendor.samsung.scan`、`vendor.vivo.disable`、`vendor.vivo.scan`、`vendor.xiaomi.disable`、`vendor.xiaomi.scan`
 
 ## 设备总览
@@ -95,6 +98,18 @@ com.c.d |
 | `package` | 必填 · 类型 text<br>包名，例如 com.tencent.mm |
 | `lock` | 可选 · 类型 select · 默认 `"true"` · 取值 `true` / `false`<br>操作 |
 
+### `apps.permissions` · 应用权限
+
+查看运行时权限，或使用 ADB 授予 / 撤销权限
+
+- 风险：**需确认**（需 `allowDangerous`）
+
+| 参数 | 说明 |
+| --- | --- |
+| `action` | 可选 · 类型 select · 默认 `"list"` · 取值 `list` / `grant` / `revoke`<br>操作 |
+| `package` | 必填 · 类型 text<br>包名，例如 com.example.app |
+| `permission` | 可选 · 类型 text<br>仅授权 / 撤权需要填写，例如 android.permission.CAMERA |
+
 ## 显示与输入
 
 ### `display.input` · 模拟操作
@@ -120,6 +135,17 @@ com.c.d |
 
 - 风险：**只读**（直接调用）
 - 参数：无
+
+### `display.record` · 屏幕录制
+
+录制指定时长的屏幕并保存 MP4；可随时中止
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `seconds` | 可选 · 类型 number · 默认 `10` · 范围 1 ~ 180<br>时长（秒） |
+| `name` | 可选 · 类型 text<br>文件名，例如 留空自动生成 |
 
 ### `display.screenshot` · 截屏
 
@@ -269,6 +295,124 @@ com.c.d |
 | --- | --- |
 | `kind` | 必填 · 类型 select · 默认 `"level"` · 取值 `level` / `temperature` / `voltage` / `status` / `source`<br>模拟项目 |
 | `value` | 可选 · 类型 text<br>电量 0~100；温度 -50~150℃；电压 3000~5000mV；充电状态可填 unknown / charging / discharging / not-charging / full；充电来源可填 usb / ac / wireless / unplugged，例如 15 |
+
+## 日志诊断
+
+### `diagnostics.bugreport` · 生成 bugreport
+
+抓取系统完整诊断报告；耗时较长，可随时中止
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `name` | 可选 · 类型 text<br>文件名，例如 留空自动生成 |
+
+### `diagnostics.dump` · 导出 dumpsys
+
+读取指定系统服务的完整诊断输出并保存为文本
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `service` | 必填 · 类型 text · 默认 `"activity"`<br>服务名，例如 activity / window / package / battery |
+| `name` | 可选 · 类型 text<br>文件名，例如 留空自动生成 |
+
+### `diagnostics.logcat` · 抓取日志
+
+读取最近的 logcat，可按级别与标签过滤，支持一键保存
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `lines` | 可选 · 类型 number · 默认 `200` · 范围 10 ~ 5000<br>最多 5000 条，避免占满设备缓冲区 |
+| `level` | 可选 · 类型 select · 默认 `"V"` · 取值 `V` / `D` / `I` / `W` / `E`<br>最低级别 |
+| `tag` | 可选 · 类型 text<br>可留空；支持 * 通配符，例如 ActivityManager |
+| `save` | 可选 · 类型 boolean · 默认 `false`<br>浏览器下载 / 命令行写盘，与当前入口一致 |
+
+## 性能监控
+
+### `monitor.processes` · 进程列表
+
+按 CPU 占用排序列出当前进程
+
+- 风险：**只读**（直接调用）
+- 参数：无
+
+### `monitor.snapshot` · 性能快照
+
+一次读取进程、CPU 频率与内存汇总，适合定位卡顿
+
+- 风险：**只读**（直接调用）
+- 参数：无
+
+## 网络与系统
+
+### `network.dns` · Private DNS
+
+设置或恢复私密 DNS 主机名
+
+- 风险：**可逆**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `action` | 可选 · 类型 select · 默认 `"set"` · 取值 `set` / `reset`<br>操作 |
+| `host` | 可选 · 类型 text<br>填写 IPv4 地址，例如 223.5.5.5 |
+
+### `network.forward` · 端口转发
+
+把本地 TCP 端口转发到设备端口；也可移除现有转发
+
+- 风险：**可逆**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `action` | 可选 · 类型 select · 默认 `"add"` · 取值 `add` / `remove`<br>操作 |
+| `local` | 必填 · 类型 number · 范围 1024 ~ 65535<br>本地端口，例如 8080 |
+| `remote` | 可选 · 类型 text · 默认 `"tcp:8080"`<br>远端地址，例如 tcp:8080 |
+
+### `network.props` · 系统属性
+
+读取全部 getprop，或修改单个可写属性
+
+- 风险：**可逆**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `action` | 可选 · 类型 select · 默认 `"read"` · 取值 `read` / `write`<br>操作 |
+| `key` | 可选 · 类型 text<br>属性名，例如 persist.sys.timezone |
+| `value` | 可选 · 类型 text<br>属性值，例如 Asia/Shanghai |
+| `save` | 可选 · 类型 boolean · 默认 `false`<br>保存为文件 |
+
+### `network.snapshot` · 网络信息
+
+Wi-Fi 状态、IP 地址、DNS 与时区
+
+- 风险：**只读**（直接调用）
+- 参数：无
+
+### `network.tcpip` · ADB 网络模式
+
+开启 TCP/IP 端口或切回 USB；切换后当前连接会断开
+
+- 风险：**需确认**（需 `allowDangerous`）
+
+| 参数 | 说明 |
+| --- | --- |
+| `action` | 可选 · 类型 select · 默认 `"usb"` · 取值 `usb` / `tcpip`<br>模式 |
+| `port` | 可选 · 类型 number · 默认 `5555` · 范围 1024 ~ 65535<br>端口 |
+
+### `network.timezone` · 修改时区
+
+设置 persist.sys.timezone，需要重启后完全生效
+
+- 风险：**可逆**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `zone` | 必填 · 类型 text · 默认 `"Asia/Shanghai"`<br>时区，例如 Asia/Shanghai |
 
 ## 品牌专区
 

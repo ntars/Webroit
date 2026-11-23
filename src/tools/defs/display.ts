@@ -221,4 +221,24 @@ export const displayTools: Tool[] = [
       return { summary: `已发送${long ? '长按' : ''}按键：${label}` };
     },
   },
+  {
+    id: 'display.record',
+    module: 'display',
+    title: '屏幕录制',
+    description: '录制指定时长的屏幕并保存 MP4；可随时中止',
+    risk: 0,
+    params: [
+      { key: 'seconds', label: '时长（秒）', type: 'number', min: 1, max: 180, defaultValue: 10 },
+      { key: 'name', label: '文件名', type: 'text', placeholder: '留空自动生成' },
+    ],
+    available: (caps) => caps.sdk >= 19,
+    async run({ input, signal }) {
+      const result = await requireServices().capture.record({
+        seconds: input.seconds,
+        name: str(input, 'name'),
+        signal,
+      });
+      return { summary: `录屏已保存：${result.name}（${formatBytes(result.bytes)}）` };
+    },
+  },
 ];

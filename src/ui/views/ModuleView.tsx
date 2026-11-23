@@ -21,6 +21,8 @@ import { ToolCard } from '@/ui/components/ToolCard';
 import { DeviceOverview } from '@/ui/views/DeviceOverview';
 import { AppsView } from '@/ui/views/AppsView';
 import { BatteryView } from '@/ui/views/BatteryView';
+import { DiagnosticsView } from '@/ui/views/DiagnosticsView';
+import { MonitorView } from '@/ui/views/MonitorView';
 import { VendorView } from '@/ui/views/VendorView';
 import { TerminalView } from '@/ui/views/TerminalView';
 import { AuditView } from '@/ui/views/AuditView';
@@ -64,6 +66,10 @@ export const ModuleView: FunctionComponent<Props> = ({ module }) => {
       return <AppsView tools={tools} />;
     case 'battery':
       return <BatteryView tools={tools} />;
+    case 'diagnostics':
+      return <DiagnosticsView tools={tools} />;
+    case 'monitor':
+      return <MonitorView tools={tools} />;
     case 'vendor':
       return <VendorView tools={tools} />;
     default:

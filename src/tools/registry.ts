@@ -24,6 +24,9 @@ export type ModuleId =
   | 'files'
   | 'system'
   | 'battery'
+  | 'diagnostics'
+  | 'monitor'
+  | 'network'
   | 'vendor'
   | 'terminal'
   | 'audit';
@@ -83,6 +86,24 @@ export const MODULES: ModuleMeta[] = [
     title: '电池管理',
     description: '状态读取、充电模拟、功耗采样',
     icon: 'M3 8h15v8H3zM20 11v2',
+  },
+  {
+    id: 'diagnostics',
+    title: '日志诊断',
+    description: 'logcat 快照、dumpsys 导出、bugreport',
+    icon: 'M4 4h16v14H4zM8 20h8M8 8h8M8 12h5',
+  },
+  {
+    id: 'monitor',
+    title: '性能监控',
+    description: '进程、CPU 频率、内存占用快照',
+    icon: 'M4 18V9m5 9V5m5 13v-7m5 7V8',
+  },
+  {
+    id: 'network',
+    title: '网络与系统',
+    description: 'Wi-Fi、网络接口、DNS、属性与端口转发',
+    icon: 'M3 12a9 9 0 0 1 18 0M7 12a5 5 0 0 1 10 0M12 12h.01M3 17h18',
   },
   {
     id: 'vendor',

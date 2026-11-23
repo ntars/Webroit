@@ -727,6 +727,12 @@ const READONLY_METHODS = new Set([
   'summary',
   'watchPower',
   'exportCsv',
+  // 诊断与监控：只读快照
+  'logcat',
+  'snapshot',
+  'processes',
+  'dump',
+  'bugreport',
   // 品牌：扫描清单（只读）
   'scan',
   'readSetting',
