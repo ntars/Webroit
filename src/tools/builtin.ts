@@ -22,7 +22,7 @@
 
 import type { Tool } from '@/tools/registry';
 
-import { deviceTools } from '@/tools/defs/device';
+import { deviceTools, deviceInfoTools } from './defs/device';
 import { appTools } from '@/tools/defs/apps';
 import { displayTools } from '@/tools/defs/display';
 import { fileTools } from '@/tools/defs/files';
@@ -32,6 +32,7 @@ import { diagnosticTools } from '@/tools/defs/diagnostics';
 import { monitorTools } from '@/tools/defs/monitor';
 import { networkTools } from '@/tools/defs/network';
 import { vendorToolsAll } from '@/tools/defs/vendor';
+import { fastbootTools } from '@/tools/defs/fastboot';
 
 /**
  * 宿主能力再导出。
@@ -45,6 +46,7 @@ export { bindFileSink, bindServices, type FileSink } from '@/tools/host';
 /** 全部内置工具 */
 export const BUILTIN_TOOLS: Tool[] = [
   ...deviceTools,
+  ...deviceInfoTools,
   ...appTools,
   ...displayTools,
   ...fileTools,
@@ -54,4 +56,5 @@ export const BUILTIN_TOOLS: Tool[] = [
   ...monitorTools,
   ...networkTools,
   ...vendorToolsAll,
+  ...fastbootTools,
 ];

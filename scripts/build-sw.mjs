@@ -64,7 +64,14 @@ async function fingerprint(files) {
 async function main() {
   const files = await walk(DIST);
   const version = await fingerprint(files);
-  const precache = pickPrecache(files);
+
+  // 先写入 version.json（在生成 sw.js 之前，这样 precache 才能包含它）
+  const versionPath = join(DIST, 'version.json');
+  await writeFile(versionPath, JSON.stringify({ swVersion: version }, null, 2) + '\n', 'utf8');
+
+  // 重新获取文件列表（包含 version.json）
+  const updatedFiles = await walk(DIST);
+  const precache = pickPrecache(updatedFiles);
 
   const swPath = join(DIST, 'sw.js');
   let source;

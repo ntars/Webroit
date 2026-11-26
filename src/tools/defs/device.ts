@@ -48,3 +48,35 @@ export const deviceTools: Tool[] = [
     },
   },
 ];
+
+export const deviceInfoTools: Tool[] = [
+  {
+    id: 'device.info',
+    module: 'device',
+    title: '设备信息',
+    description: '读取设备基本信息（序列号、型号、Android 版本等）',
+    risk: 0,
+    params: [],
+    available: () => true,
+    async run({ signal }) {
+      const info = await requireServices().device.getDeviceProps(signal);
+      return {
+        summary: `${info.model} · Android ${info.androidVersion}`,
+        data: info,
+      };
+    },
+  },
+  {
+    id: 'device.serial',
+    module: 'device',
+    title: '序列号查询',
+    description: '读取设备序列号（serialno）',
+    risk: 0,
+    params: [],
+    available: () => true,
+    async run({ signal }) {
+      const serialno = await requireServices().device.getSerialno(signal);
+      return { summary: `序列号：${serialno}`, data: { serialno } };
+    },
+  },
+];

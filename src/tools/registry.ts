@@ -28,6 +28,7 @@ export type ModuleId =
   | 'monitor'
   | 'network'
   | 'vendor'
+  | 'fastboot'
   | 'terminal'
   | 'audit';
 

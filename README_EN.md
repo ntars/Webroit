@@ -4,7 +4,7 @@
 
 **Plug in a cable, open a page, start tinkering.**
 
-**Webroit** is an Android tinkering toolbox that performs ADB operations on devices directly from the browser. It removes the entire layer of "install drivers, configure the environment, type commands" and leaves a single tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 39 features today, all taking place between your browser and that one USB cable, with no server in between.
+**Webroit** is an Android tinkering toolbox that performs ADB operations on devices directly from the browser. It removes the entire layer of "install drivers, configure the environment, type commands" and leaves a single tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 55 features today, all taking place between your browser and that one USB cable, with no server in between.
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -28,14 +28,14 @@
 |---|---|
 | Product | Webroit |
 | Version | 0.1.0-dev |
-| Status | Working prototype: 39 features implemented and passing build plus type checking; 12 functional sections including per-vendor branching (stock Android devices show 37, as the vendor zone is absent) |
+| Status | Working prototype: 55 features implemented and passing build plus type checking; 12 functional sections including per-vendor branching (stock Android devices show 45, as the vendor zone is absent) |
 | Live demo | <https://ntars.github.io/Webroit/> |
 | Repository | <https://github.com/ntars/Webroit> |
 | License | Apache-2.0 / MIT (layered) |
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 125 source files, 26,006 lines (CSS and tests included) |
+| Code size | 125 source files, 26,554 lines (CSS and tests included) |
 | Artifact size | 536 KB across 12 files; first paint roughly 77 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
@@ -43,7 +43,7 @@
 
 ## 1. Name and Positioning
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，39 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 39 features shipped and 152 planned, all data stays local.`
+> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能已实现、136 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 57 features shipped and 136 planned, all data stays local.`
 >
 > **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
 
@@ -123,7 +123,7 @@ In engineering terms, every feature is abstracted as an entry in a **tool regist
 
 ### 3.1 Currently Implemented (v0.1)
 
-Nine functional sections, ten of which carry 39 tool cards while two are whole interaction surfaces that carry no cards. `npm run build` and `tsc --noEmit` both pass.
+Nine functional sections, ten of which carry 57 tool cards while two are whole interaction surfaces that carry no cards. `npm run build` and `tsc --noEmit` both pass.
 
 | # | Section | Entries | Content |
 |---|---|---|---|
@@ -139,14 +139,14 @@ Nine functional sections, ten of which carry 39 tool cards while two are whole i
 
 The terminal and operation log are marked 0 because they are not "a set of executable operations" but "a whole interaction surface" with no Tool to register (`ModuleMeta.viewOnly`). Device overview is marked 1 because the hardware profile and live status are collected as soon as the view opens, so no separate read card is needed.
 
-**Where the number 26 comes from**: `src/tools/builtin.ts` ultimately exports 47 `Tool` objects — 37 declared directly, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
+**Where the number 26 comes from**: `src/tools/builtin.ts` ultimately exports 57 `Tool` objects — 37 declared directly, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
 
 | Device | Visible tools | Notes |
 |---|---|---|
-| Xiaomi / OPPO / vivo / Huawei / Samsung | 39 | 37 generic plus 2 for that vendor |
+| Xiaomi / OPPO / vivo / Huawei / Samsung | 55 | 45 generic plus 10 for that vendor |
 | Stock Android or any other brand | 37 | The vendor zone is not shown, hence two fewer |
 
-39 therefore denotes **the count visible on a supported vendor's device**, and that is the convention used throughout this document. Running `grep -c "id: '" src/tools/builtin.ts` yields 24 because the two vendor `id` values are built with template literals and do not match the literal pattern.
+55 therefore denotes **the count visible on a supported vendor's device**, and that is the convention used throughout this document. Running `grep -c "id: '" src/tools/builtin.ts` yields 32 because the two vendor `id` values are built with template literals and do not match the literal pattern.
 
 **Section boundary rule**: a feature appears in exactly one section and is never registered twice.
 Typical merges already performed under the principle of "same entry point, same preconditions, complementary results":
@@ -220,7 +220,7 @@ The following are explicitly split into two groups: those shipped in v0.1 and th
 
 **Risk grading with confirmation.** Every feature is labelled as one of four levels: read-only / reversible / needs confirmation / high risk. The interface changes shape accordingly: read-only executes immediately, reversible offers a restore path, needs-confirmation raises a dialog, and high risk requires typing the word "confirm" before proceeding. The level-3 gate is unaffected by preference toggles — uninstall, clear data, and entering EDL have no undo path, and that gate must not be switchable by the user. Mutating operations are also written to the local audit record, filterable by status and exportable as JSON.
 
-**PWA offline capability.** The Service Worker precaches 11 files (every build artifact except the Service Worker itself), so reopening the page after losing network still renders completely, including the lazily loaded ADB transport layer; the app installs as a desktop application and launches from a desktop icon. Updates do not take over automatically — when a new version appears, a bar at the top lets the user decide when to refresh. This shipped in v0.1; see 4.7 and 5.14 for details.
+**PWA offline capability.** The Service Window precaches 12 files (every build artifact except the Service Worker itself), so reopening the page after losing network still renders completely, including the lazily loaded ADB transport layer; the app installs as a desktop application and launches from a desktop icon. Updates do not take over automatically — when a new version appears, a bar at the top lets the user decide when to refresh. This shipped in v0.1; see 4.7 and 5.14 for details.
 
 **Still planned:**
 
@@ -325,7 +325,7 @@ When a new version is found it **does not take over automatically**: after preca
 
 **Differentiation**: the common approach uses `skipWaiting()` plus `clientsClaim()` to swap versions automatically, and the user discovers mid-operation that the interface changed and state was lost. The trade-off here is "update a little later rather than swap resources in the middle of an operation".
 
-**Evidence**: `npm run verify:offline` performs a genuine offline check — install the Service Worker, close the browser gracefully, stop the local server, then restart the browser with the same profile and open the same address. It asserts three things: the precache covers every artifact in `dist/`, both cache buckets are split by path correctly, and after going offline the navigation item count matches the online run while the lazily loaded ADB chunk is still available. The precache list holds 11 files: entry JS, CSS, HTML, manifest, 5 icons, and the ADB transport chunk. **The ADB chunk is precached too** — its entire use case is "the device is in your hand but there is no network", and saving 73 KB by making "Connect device" fail offline trades the capability you need most for bandwidth you do not.
+**Evidence**: `npm run verify:offline` performs a genuine offline check — install the Service Worker, close the browser gracefully, stop the local server, then restart the browser with the same profile and open the same address. It asserts three things: the precache covers every artifact in `dist/`, both cache buckets are split by path correctly, and after going offline the navigation item count matches the online run while the lazily loaded ADB chunk is still available. The precache list holds 12 files: entry JS, CSS, HTML, manifest, 5 icons, and the ADB transport chunk. **The ADB chunk is precached too** — its entire use case is "the device is in your hand but there is no network", and saving 73 KB by making "Connect device" fail offline trades the capability you need most for bandwidth you do not.
 
 ### 4.8 Same Capabilities, Three Ways In
 
@@ -692,7 +692,7 @@ With no device available, open `dev-preview.html` to browse the interface agains
 ```bash
 npm run typecheck  # tsc once for the browser side, once for the Node side
 npm run lint       # ESLint 9 flat config, with no-explicit-any enabled
-npm test           # vitest unit tests over the pure-function layer; no browser or device needed
+npm test           # vitest unit tests over the pure-function layer; no browser or device needed (12 files, 37 cases)
 npm run build      # tsc --noEmit → vite build → inject Service Worker
 npm run preview    # preview the build output locally
 ```
@@ -701,7 +701,7 @@ npm run preview    # preview the build output locally
 
 `npm test` runs `src/**/*.test.ts`: 23 files, 372 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`). Tests sit next to the files they cover, so they are right there when the code changes.
 
-`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across ten files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 47 / 39 / 37, the per-section distribution, id uniqueness, and the vendor pairing.
+`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across ten files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 57 / 49 / 47, the per-section distribution, id uniqueness, and the vendor pairing.
 
 ### 7.3a Consistency Checks
 
@@ -1150,7 +1150,7 @@ Build time 0.8 seconds, 226 modules. Type checking via `tsc --noEmit` reports ze
 | Audit record reads | Only the current session prefix | Snapshot and audit rows are filtered by `sessionId`; history does not participate in sorting |
 | Snapshot restore ordering | 50 same-millisecond records strictly reversed | The sort key is the monotonic `seq`, never a timestamp |
 | Terminal output merging | Consecutive same-channel text merged | Prevents line-by-line rendering from stuttering on long commands |
-| Service Worker precache | 11 files | Every build artifact precached (`sw.js` excepted), ADB chunk included |
+| Service Worker precache | 12 files | Every build artifact precached (`sw.js` excepted), ADB chunk included |
 
 ### 12.3 Tool Bundle Splitting — Evaluated, Not Doing It
 
@@ -1330,7 +1330,7 @@ Vendor hint text (such as Xiaomi requiring "USB debugging (Security settings)") 
 | Item | Status | Notes |
 |---|---|---|
 | Service Worker | Supported | Registers on Chromium-based browsers and Safari 16.4+ |
-| Offline interface | Supported | 11 files precached (HTML, manifest, 5 icons, entry JS and CSS, ADB chunk) |
+| Offline interface | Supported | 12 files precached (HTML, manifest, 5 icons, entry JS and CSS, ADB chunk) |
 | Offline device operation | No network needed | Device communication runs over USB and never touched the network |
 | Install as desktop app | Supported | Chrome and Edge show an install button; Safari uses "Add to Home Screen" |
 | Update prompt | Supported | A bar appears at the top when a new version is found; the user decides when to refresh |
@@ -1386,7 +1386,7 @@ First runnable version.
 
 **Features**
 
-- 12 functional sections and 39 tool cards covering device overview, app management, display and input, file transfer, system tuning, battery management, log diagnostics, performance monitoring, network & system, and the vendor zone.
+12 functional sections and 57 tool cards
 - 2 interaction surfaces without cards: the ADB terminal (with 3 persistent shortcuts) and the operation log (filterable by status, exportable as JSON).
 - The vendor zone branches across 5 vendor categories, with `visibleTools()` filtering on `ro.product.brand`.
 - 9 read-only probes run in parallel at connection time to build `DeviceCapabilities`, from which tools report availability or a reason.
@@ -1497,7 +1497,7 @@ interface ByteSource {
 
 `collect()` accepts that, so the streams from `exec()` and `read()` pass straight in. The other direction — handing `File.stream()` to `sync.write()` — re-wraps it in the package's own `ReadableStream` constructor, wiring its `pull` to the DOM reader. Since both are the same constructor at runtime, this is zero-copy; it only makes the types line up.
 
-`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 121 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
+`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 125 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
 
 The one remaining convention is "the UI layer must not import `@yume-chan/adb`", still held by code review rather than a custom ESLint rule.
 

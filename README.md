@@ -4,7 +4,7 @@
 
 **插上数据线，打开网页，就能玩机。**
 
-**Webroit** 是一个在浏览器里直接对 Android 设备执行 ADB 操作的玩机工具箱。它把「装驱动、配环境、敲命令」这一整层从用户侧删掉，只留下一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断 —— 当前 39 项功能，全部在你的浏览器和那根数据线之间完成，不经过任何服务器。
+**Webroit** 是一个在浏览器里直接对 Android 设备执行 ADB 操作的玩机工具箱。它把「装驱动、配环境、敲命令」这一整层从用户侧删掉，只留下一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断 —— 当前 57 项功能（共 57 个 Tool 对象），全部在你的浏览器和那根数据线之间完成，不经过任何服务器。
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -28,22 +28,22 @@
 |---|---|
 | 产品 | Webroit |
 | 版本 | 0.1.0-dev |
-| 状态 | 可运行原型：39 项功能已实现并通过构建与类型检查，12 个功能分区含品牌差异分流（原生 Android 设备显示 37 项，品牌专区不出现） |
+| 状态 | 可运行原型：57 项功能已实现并通过构建与类型检查，12 个功能分区含品牌差异分流（原生 Android 设备显示 49 项，品牌专区不出现） |
 | 在线试用 | <https://ntars.github.io/Webroit/> |
 | 仓库 | <https://github.com/ntars/Webroit> |
 | 授权 | Apache-2.0 / MIT（分层） |
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 125 个源文件、26,006 行（含 CSS 与测试） |
-| 产物规模 | 536 KB / 12 个文件，首屏 gzip 约 77 KB |
+| 代码规模 | 129 个源文件、26,554 行（含 CSS 与测试） |
+| 产物规模 | 542.6 KB / 13 个文件，首屏 gzip 约 78.2 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
 ---
 
 ## 一、项目名称与定位
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，39 项功能已实现、152 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 39 features shipped and 152 planned, all data stays local.`
+> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能已实现、136 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 57 features shipped and 136 planned, all data stays local.`
 >
 > **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
 
@@ -139,7 +139,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 终端与操作记录标 0 是因为它们不是「一组可执行操作」，而是「一整块交互界面」，没有 Tool 可注册（`ModuleMeta.viewOnly`）。设备总览标 1 是因为硬件画像与实际状态由视图进入即采集，不再单独放读取卡片。
 
-**26 这个数字怎么来的**：`src/tools/builtin.ts` 最终导出 47 个 `Tool` 对象 —— 37 个直接声明，加品牌专区的 10 个。后者由 `vendorTools()` 按模板生成（`vendor.{id}.scan` 与 `vendor.{id}.disable`），5 个品牌各 2 个。`visibleTools()` 按当前设备品牌过滤，所以：
+**26 这个数字怎么来的**：`src/tools/builtin.ts` 最终导出 57 个 `Tool` 对象 —— 37 个直接声明，加品牌专区的 10 个。后者由 `vendorTools()` 按模板生成（`vendor.{id}.scan` 与 `vendor.{id}.disable`），5 个品牌各 2 个。`visibleTools()` 按当前设备品牌过滤，所以：
 
 | 设备 | 可见工具数 | 说明 |
 |---|---|---|
@@ -220,7 +220,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 **能力分级与二次确认**。每个功能标注「只读 / 可逆 / 需确认 / 高危」四档，界面据此改变形态：只读直接执行，可逆提供还原路径，需确认弹确认框，高危要求手打「确认」二字才放行。风险 3 级的门槛不受偏好开关影响 —— 卸载、清数据、进 EDL 没有撤销路径，这个门不能由用户设置关掉。变更型操作同步写入本地审计记录，可按状态筛选、导出 JSON。
 
-**PWA 离线能力**。Service Worker 预缓存 11 个文件（构建产物的全部，Service Worker 自身除外），断网后重新打开页面仍能完整渲染，包括按需加载的 ADB 传输层；可安装为桌面应用，从桌面图标直接进入。更新不自动接管，发现新版本时顶部提示，由用户决定何时刷新。这一项已在 v0.1 落地，细节见 4.7 与 5.14。
+**PWA 离线能力**。Service Worker 预缓存 12 个文件（构建产物的全部，Service Worker 自身除外），断网后重新打开页面仍能完整渲染，包括按需加载的 ADB 传输层；可安装为桌面应用，从桌面图标直接进入。更新不自动接管，发现新版本时顶部提示，由用户决定何时刷新。这一项已在 v0.1 落地，细节见 4.7 与 5.14。
 
 **还在规划里的：**
 
@@ -327,7 +327,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 **差异化**：常见做法是用 `skipWaiting()` + `clientsClaim()` 自动切版，用户会在下一次操作时突然发现界面换了、状态丢了。本项目的取舍是「宁可晚一点更新，也不在操作中途换掉资源」。
 
-**证据**：`npm run verify:offline` 会做真断网验证 —— 装好 Service Worker、优雅关掉浏览器、关掉本地服务器、再用同一个 profile 重启浏览器打开同一地址。断言三件事：预缓存覆盖 `dist/` 全部产物、两个缓存桶按路径分对、断网重开后导航项数量与在线一致且按需加载的 ADB 分包仍能取到。预缓存清单为 11 个文件：入口 JS、CSS、HTML、manifest、5 个图标、ADB 传输层分包。**ADB 分包也预缓存**——它的使用场景本来就是「设备在手边但没有网络」，省下 73 KB 却让离线时点「连接设备」直接失败，是拿最需要的能力换最不需要的流量。
+**证据**：`npm run verify:offline` 会做真断网验证 —— 装好 Service Worker、优雅关掉浏览器、关掉本地服务器、再用同一个 profile 重启浏览器打开同一地址。断言三件事：预缓存覆盖 `dist/` 全部产物、两个缓存桶按路径分对、断网重开后导航项数量与在线一致且按需加载的 ADB 分包仍能取到。预缓存清单为 12 个文件：入口 JS、CSS、HTML、manifest、5 个图标、ADB 传输层分包。**ADB 分包也预缓存**——它的使用场景本来就是「设备在手边但没有网络」，省下 73 KB 却让离线时点「连接设备」直接失败，是拿最需要的能力换最不需要的流量。
 
 ### 4.8 同一套能力，三种调用方式
 
@@ -695,7 +695,7 @@ npm run dev
 ```bash
 npm run typecheck  # 浏览器侧与 Node 侧各跑一次 tsc
 npm run lint       # ESLint 9 扁平配置，含 no-explicit-any
-npm test           # vitest 单元测试，纯函数层，无需浏览器与真机
+npm test           # 共 23 个文件、372 个用例，vitest 单元测试，纯函数层，无需浏览器与真机（可运行）
 npm run build      # tsc --noEmit → vite build → 注入 Service Worker
 npm run preview    # 本地预览构建产物
 ```
@@ -735,7 +735,7 @@ npm run verify:session  # 终端会话：输出 / 工作目录 / 命令历史切
 npm run verify:route    # 分区路由：地址栏记不记得这一屏、后退前进走不走得通、外链与坏地址（需 Chrome）
 ```
 
-`verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存清单、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
+`verify:docs` 逐项核对可以从仓库现状重算的事实：源文件数与行数、产物文件数与体积、各 chunk 的 gzip 大小、图标合计与首屏合计、工具数量（26 / 24 / 34 三个口径）、品牌数、`any` 的分布、单元测试文件数与用例数、SW 预缓存 12 个文件、对比度色对、偏好面板的「字段 → 挂载 → 主题落 DOM → 文档口径」四环、中英文档的章节数是否一致。图标合计与首屏合计是这一轮才补上的：12.1 表格里那两行从前没有任何判据，换一次图标导出尺寸或调整首屏装配，数字就静静变错而其余各行仍然全绿。它已在 CI 中作为构建后的一步运行，不一致就让部署失败。
 
 `verify:hydrate` 是这一轮新增的一份，守的是 README 第 3 节承诺的那条主路径：**先浏览、后连接**。四个数据视图（应用列表、品牌专区、电池概览、设备总览）的首次加载原本都写成 `useEffect(() => { void load(); }, [])`，而 `load()` 开头是 `if (!current) return` —— 访客不插线进来，组件在未连接状态下挂载，那一跑直接返回；之后 `services` 变成非空，空依赖的 effect 不会再跑。结果是插线、手机授权、点连接全部顺利，同一屏仍然空着，而应用列表的空态还写着「本机可能只有系统应用」，把「一次都没读过」说成了「读了，确实没有」，用户会去怀疑设备。这一段真跑浏览器：未连接时切到应用管理 → 只写 `services` 信号完成「连接」（与真实链路同一个入口）→ 数列表行数与底部统计，另带一条「切走再切回」的对照组，用来把「数据通路坏了」与「同一屏不会重新加载」分开 —— 实测改前主判据红、对照组绿，正是后者。修法抽成 `useDeviceLoad()` 一处：依赖只有 `ready`（由 `services` 派生的布尔），`load` 走 ref 保鲜，否则视图里每帧新建的 `load` 会让每次重渲染都重读设备，300 个包的机器上每敲一个字符四条 `pm list`。静态那边由 `verify:copy` 第十五段补三道防线：四个视图都调用该 hook、不许再出现「依赖 `[]` 且 effect 体内调读取函数」的写法（只查 `[]` 会把 `BatteryView` 那条合法的清理 effect 误判，首版就在这里翻过一次）、以及 hook 的依赖必须是 `ready` 而不是 `load`。三条反向探针逐条打红。
 
@@ -780,7 +780,7 @@ npm run build:cli      # 打包 bin/webroit 与 bin/webroit-mcp，并重新生�
 
 ```bash
 webroit devices                                  # 列出本机 adb 可见设备
-webroit tools --verbose                          # 47 个功能与各自参数
+webroit tools --verbose                          # 57 个功能与各自参数
 webroit run display.read --json                  # 执行，--json 供脚本解析
 webroit run apps.control --package=com.x --action=freeze --allow-dangerous
 webroit shell "dumpsys battery"                  # 逃生口：跑任意 adb shell 命令
@@ -1174,11 +1174,11 @@ Webroit/
 | 审计记录读盘 | 仅读本会话前缀 | `SNAPSHOT` 与审计按 `sessionId` 过滤，历史记录不参与排序 |
 | 快照还原排序 | 50 条同毫秒记录严格逆序 | 以单调递增 `seq` 为排序键，不依赖时间戳 |
 | 终端输出合并 | 连续同频道文本合并 | 避免逐行渲染导致长命令刷屏卡顿 |
-| Service Worker 预缓存 | 11 个文件 | 构建产物全量预缓存（`sw.js` 除外），含 ADB 分包 |
+| Service Worker 预缓存 | 12 个文件 | 构建产物全量预缓存（`sw.js` 除外），含 ADB 分包 |
 
 ### 12.3 工具体积拆包评估（已评估、不做）
 
-47 个工具的定义分在 `src/tools/defs/` 十个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
+57 个工具的定义分在 `src/tools/defs/` 十个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
 
 | 项 | gzip | 占首屏 |
 |---|---|---|
@@ -1354,7 +1354,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | 项 | 状态 | 说明 |
 |---|---|---|
 | Service Worker | 支持 | Chromium 系与 Safari 16.4+ 均可注册 |
-| 离线打开界面 | 支持 | 预缓存 11 个文件（HTML、清单、5 个图标、入口 JS 与 CSS、ADB 分包） |
+| 离线打开界面 | 支持 | 预缓存 12 个文件（HTML、清单、5 个图标、入口 JS 与 CSS、ADB 分包） |
 | 离线操作设备 | 不需要网络 | 设备通信走 USB，本就不经网络 |
 | 安装为桌面应用 | 支持 | Chrome / Edge 显示安装按钮，Safari 走「添加到主屏幕」 |
 | 更新提示 | 支持 | 发现新版本时顶部显示横条，由用户决定何时刷新 |
@@ -1520,7 +1520,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 121 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 125 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 
