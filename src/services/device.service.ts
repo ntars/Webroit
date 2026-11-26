@@ -191,4 +191,18 @@ export class DeviceService {
     await this.#shell.driver.reboot(mode);
     return `${labels[mode]}指令已发送，设备将断开 ADB 连接`;
   }
+  /** 获取设备属性（getprop） */
+  async getDeviceProps(signal?: AbortSignal): Promise<Record<string, string>> {
+    return await this.#shell.text("getprop", { log: false, signal })
+      .then(parseProps)
+      .catch(() => ({}));
+  }
+
+  /** 获取序列号（serialno） */
+  async getSerialno(signal?: AbortSignal): Promise<string> {
+    return await this.#shell.text("getprop ro.serialno", { log: false, signal })
+      .then(text => text.trim())
+      .catch(() => "");
+  }
+
 }

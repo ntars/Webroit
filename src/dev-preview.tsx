@@ -25,6 +25,7 @@ import {
   RollbackService,
   SystemService,
   VendorService,
+  FastbootService,
 } from '@/services/index';
 import { App } from '@/ui/App';
 import { activeModule, phase, services, session } from '@/ui/state/app-state';
@@ -200,6 +201,7 @@ const built: Services = {
   permissions: new PermissionService(fakeShell, 34),
   vendorService: new VendorService(fakeShell, vendor),
   rollback: new RollbackService(fakeShell),
+    fastboot: new FastbootService(fakeShell),
 };
 
 bindServices(() => built);

@@ -29,6 +29,7 @@ import { PermissionService } from '@/services/permission.service';
 import { RollbackService } from '@/services/rollback.service';
 import { SystemService } from '@/services/system.service';
 import { VendorService } from '@/services/vendor.service';
+import { FastbootService } from '@/services/fastboot.service';
 
 export { AppService } from '@/services/app.service';
 export { BatteryService } from '@/services/battery.service';
@@ -44,6 +45,7 @@ export { PermissionService, type PermissionInfo } from '@/services/permission.se
 export { RollbackService, type RollbackReport, type RollbackStep } from '@/services/rollback.service';
 export { SystemService, STATUS_ICON_SLOTS, type TuningState } from '@/services/system.service';
 export { VendorService, type BloatItem, type BloatState, type VendorSetting } from '@/services/vendor.service';
+export { FastbootService } from '@/services/fastboot.service';
 
 export type { PackageDetail, PackageEntry, BatchResult } from '@/services/app.service';
 export type { DeviceSnapshot, RebootMode } from '@/services/device.service';
@@ -75,6 +77,7 @@ export interface Services {
   permissions: PermissionService;
   vendorService: VendorService;
   rollback: RollbackService;
+  fastboot: FastbootService;
 }
 
 /** 构造参数 */
@@ -123,5 +126,6 @@ export function createServices(
     permissions: new PermissionService(shell, session.capabilities.sdk),
     vendorService: new VendorService(shell, vendor),
     rollback: new RollbackService(shell),
+    fastboot: new FastbootService(shell),
   };
 }

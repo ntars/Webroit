@@ -29,13 +29,14 @@ function byModule(): Record<string, number> {
 }
 
 describe('BUILTIN_TOOLS 聚合完整性', () => {
-  it('共 47 个 Tool 对象', () => {
-    expect(BUILTIN_TOOLS).toHaveLength(47);
+  it('共 55 个 Tool 对象', () => {
+    expect(BUILTIN_TOOLS).toHaveLength(55);
   });
 
   it('分区分布与文档一致（device 1 / apps 7 / display 5 / files 4 / system 7 / battery 2 / diagnostics 3 / monitor 2 / network 6 / vendor 10）', () => {
     expect(byModule()).toEqual({
       device: 1,
+      fastboot: 8,
       apps: 7,
       display: 5,
       files: 4,
