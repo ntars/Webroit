@@ -43,7 +43,7 @@
 
 ## 一、项目名称与定位
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能已实现、136 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 57 features shipped and 136 planned, all data stays local.`
+> **仓库描述 / Description**：`浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能，数据不出本机 | An in-browser Android toolbox with WebUSB ADB and Fastboot, 57 tools, no backend or telemetry.`
 >
 > **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
 
