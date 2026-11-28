@@ -6,7 +6,7 @@
 
 Traditional tinkering starts with a command-line toolchain whose errors are unreadable to newcomers. Webroit connects over WebUSB and turns every step into an explicit UI action, without a backend — nothing leaves your computer.
 
-**Webroit** is an in-browser Android tinkering toolbox that performs ADB operations on devices directly. It removes the entire layer of "install drivers, configure the environment, type commands" from the user side, keeping only one tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 57 tools today (57 `Tool` objects), all taking place between the browser and the data cable, without any server.
+**Webroit** is an in-browser Android tinkering toolbox that performs ADB operations on devices directly. It removes the entire layer of "install drivers, configure the environment, type commands" from the user side, keeping only one tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 61 tools today (61 `Tool` objects), all taking place between the browser and the data cable, without any server.
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -30,7 +30,7 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 |---|---|
 | Product | Webroit |
 | Version | 0.1.0-dev |
-| Status | Working prototype: 55 features implemented and passing build plus type checking; 12 functional sections including per-vendor branching (stock Android devices show 45, as the vendor zone is absent) |
+| Status | Working prototype: 61 tools implemented and passing build plus type checking; 13 functional sections including per-vendor branching (51 tools on stock Android, 53 on a listed vendor device) |
 | Live demo | <https://ntars.github.io/Webroit/> |
 | Repository | <https://github.com/ntars/Webroit> |
 | License | MIT |
@@ -141,7 +141,7 @@ Twelve functional sections carry tool cards, while two more are whole interactio
 
 The terminal and operation log are marked 0 because they are not "a set of executable operations" but "a whole interaction surface" with no Tool to register (`ModuleMeta.viewOnly`). Device overview is marked 1 because the hardware profile and live status are collected as soon as the view opens, so no separate read card is needed.
 
-**Where the number 26 comes from**: `src/tools/builtin.ts` ultimately exports 57 `Tool` objects — 37 declared directly, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
+**Where the number 61 comes from**: `src/tools/builtin.ts` ultimately exports 61 `Tool` objects — 51 declared directly by the sections, plus 10 in the vendor zone. The latter are generated from a template by `vendorTools()` (`vendor.{id}.scan` and `vendor.{id}.disable`), two per vendor across five vendors. `visibleTools()` filters by the current device's vendor, so:
 
 | Device | Visible tools | Notes |
 |---|---|---|
@@ -703,11 +703,11 @@ npm run preview    # preview the build output locally
 
 `npm test` runs `src/**/*.test.ts`: 23 files, 372 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`). Tests sit next to the files they cover, so they are right there when the code changes.
 
-`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across ten files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 57 / 49 / 47, the per-section distribution, id uniqueness, and the vendor pairing.
+`src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across thirteen files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 61 / 51 / 53, the per-section distribution, id uniqueness, and the vendor pairing.
 
 ### 7.3a Consistency Checks
 
-Thirty-three scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 57 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+Thirty-three scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 61 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
 
 These scripts start Vite and Vitest with the current Node interpreter instead of relying on a `node_modules/.bin/*` shebang: when several Node installations exist, the shebang can pick one whose signature is incompatible with a native dependency, crashing the check before the first assertion. Browser probes also pass `--no-sandbox --disable-gpu`; CI Linux and some local environments do not need or permit another browser subprocess sandbox, and the checks only read the page and DevTools protocol.
 
@@ -1388,7 +1388,7 @@ First runnable version.
 
 **Features**
 
-12 functional sections and 57 tool cards
+13 functional sections and 61 tool cards
 - 2 interaction surfaces without cards: the ADB terminal (with 3 persistent shortcuts) and the operation log (filterable by status, exportable as JSON).
 - The vendor zone branches across 5 vendor categories, with `visibleTools()` filtering on `ro.product.brand`.
 - 9 read-only probes run in parallel at connection time to build `DeviceCapabilities`, from which tools report availability or a reason.

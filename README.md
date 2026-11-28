@@ -6,7 +6,7 @@
 
 传统设备管理需先搭建整套命令行环境，其出错信息对新手几乎不可读。此处由浏览器直接连接手机，将每一步转化为页面上的明确操作，中间不经过服务器——数据不会离开这台电脑。
 
-**Webroit** 是一个在浏览器中直接对 Android 设备执行 ADB 操作的玩机工具箱。它将「装驱动、配环境、敲命令」这一整层从用户侧移除，仅保留一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断——当前 57 项功能（共 57 个 `Tool` 对象），全部在浏览器与数据线之间完成，不经过任何服务器。
+**Webroit** 是一个在浏览器中直接对 Android 设备执行 ADB 操作的玩机工具箱。它将「装驱动、配环境、敲命令」这一整层从用户侧移除，仅保留一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断——当前 61 项功能（共 61 个 `Tool` 对象），全部在浏览器与数据线之间完成，不经过任何服务器。
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -30,7 +30,7 @@
 |---|---|
 | 产品 | Webroit |
 | 版本 | 0.1.0-dev |
-| 状态 | 可运行原型：57 项功能已实现并通过构建与类型检查，12 个功能分区，部分工具按手机品牌自动分流 |
+| 状态 | 可运行原型：61 项功能已实现并通过构建与类型检查，13 个功能分区，部分工具按手机品牌自动分流 |
 | 在线试用 | <https://ntars.github.io/Webroit/> |
 | 仓库 | <https://github.com/ntars/Webroit> |
 | 授权 | MIT |
@@ -125,7 +125,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 ### 3.1 当前已实现（v0.1）
 
-12 个功能分区承载工具卡片（含 terminal 与 audit），另有 2 个是不承载卡片的整块交互界面。当前 57 项功能，其中品牌专区相关工具按当前设备品牌决定是否可见。`npm run build` 与 `tsc --noEmit` 全部通过。
+13 个功能分区各自承载工具卡片。当前 61 项功能：通用工具 51 项，品牌专区 10 项（5 个品牌各 2 项），因此品牌设备上可见 53 项，其余设备可见 51 项。`npm run build` 与 `tsc --noEmit` 全部通过。
 
 | # | 分区 | 条目 | 内容 |
 |---|---|---|---|
@@ -141,14 +141,14 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 终端与操作记录标 0 是因为它们不是「一组可执行操作」，而是「一整块交互界面」，没有 Tool 可注册（`ModuleMeta.viewOnly`）。设备总览标 1 是因为硬件画像与实际状态由视图进入即采集，不再单独放读取卡片。
 
-**26 这个数字怎么来的**：`src/tools/builtin.ts` 最终导出 57 个 `Tool` 对象 —— 37 个直接声明，加品牌专区的 10 个。后者由 `vendorTools()` 按模板生成（`vendor.{id}.scan` 与 `vendor.{id}.disable`），5 个品牌各 2 个。`visibleTools()` 按当前设备品牌过滤，所以：
+**61 这个数字怎么来的**：`src/tools/builtin.ts` 汇总各分区导出的 `Tool` 对象——各分区直接声明 51 项，品牌专区的 10 项由 `vendorTools()` 按 5 个品牌各生成 2 项（`vendor.{id}.scan` 与 `vendor.{id}.disable`）。`visibleTools()` 再按当前设备品牌过滤，因此：
 
-| 设备 | 可见工具数 | 说明 |
+| 设备 | 可见范围 | 说明 |
 |---|---|---|
-| 小米 / OPPO / vivo / 华为 / 三星 | 39 | 37 个通用 + 本品牌 2 个 |
-| 原生 Android 或其他品牌 | 37 | 品牌专区不显示，少 2 个 |
+| 小米 / OPPO / vivo / 华为 / 三星 | 通用工具 + 本品牌 2 项 | 只显示当前品牌的专区工具 |
+| 原生 Android 或其他品牌 | 通用工具 | 品牌专区不显示 |
 
-因此「39」指**品牌设备上的可见数**，是文档通篇采用的口径。用 `grep -c "id: '" src/tools/builtin.ts` 得到 24，是因为 vendor 的两个 `id` 用模板字符串拼接，不匹配字面量。
+因此「61」是内置工具总数，不是任一设备上的可见数；可见数随品牌变化，以运行时 `BUILTIN_TOOLS.length` 与 `visibleTools()` 的结果为准。用 `grep -c "id: '" src/tools/builtin.ts` 数不到品牌项，是因为其 `id` 由模板字符串拼接。
 
 **分区边界原则**：一个功能只出现在一个分区，不重复登记。
 已经按「同一入口、同一前置条件、结果互补」合并过的典型例子：
@@ -706,11 +706,11 @@ npm run preview    # 本地预览构建产物
 
 `npm test` 跑的是 `src/**/*.test.ts`，共 23 个文件、372 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
 
-其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下七个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 47 / 39 / 37 三个数字、分区分布、id 唯一性与品牌配对。
+其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下十三个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 61 / 51 / 53 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-三十三份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「57 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+三十三份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「61 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 这些脚本一律用当前 Node 解释器启动 Vite 与 Vitest，而不是直接执行 `node_modules/.bin/*` 的 shebang；机器上装了多个 Node 时，后者可能选中一个与原生依赖签名不兼容的版本，让校验在测试还没开始时就崩掉。起无头 Chrome 的脚本还会带 `--no-sandbox --disable-gpu`：CI 的 Linux 与部分本机环境不需要也不允许浏览器再建一层子进程沙箱，校验只读取页面与 DevTools 协议，关掉这层不影响判据。
 
@@ -782,7 +782,7 @@ npm run build:cli      # 打包 bin/webroit 与 bin/webroit-mcp，并重新生�
 
 ```bash
 webroit devices                                  # 列出本机 adb 可见设备
-webroit tools --verbose                          # 57 个功能与各自参数
+webroit tools --verbose                          # 61 个功能与各自参数
 webroit run display.read --json                  # 执行，--json 供脚本解析
 webroit run apps.control --package=com.x --action=freeze --allow-dangerous
 webroit shell "dumpsys battery"                  # 逃生口：跑任意 adb shell 命令
@@ -1180,7 +1180,7 @@ Webroit/
 
 ### 12.3 工具体积拆包评估（已评估、不做）
 
-57 个工具的定义分在 `src/tools/defs/` 十个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
+61 个工具的定义分在 `src/tools/defs/` 十三个文件里，全部进首屏。「点到的才需要跑」听起来该拆，但拆包要付加载态、失败态、chunk 导入开销三样固定成本，所以先量再决定。`npm run verify:split` 用 esbuild 打两次包给出可复算的数字（ADB 传输层设为 external，不掺进分母）：
 
 | 项 | gzip | 占首屏 |
 |---|---|---|
@@ -1412,8 +1412,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 **功能**
 
-- 12 个功能分区、57 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、日志诊断、性能监控、网络与系统、品牌专区。
-- 57 个 `Tool` 对象，全部通过类型检查与构建验证。
+- 13 个功能分区、61 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、日志诊断、性能监控、网络与系统、品牌专区。
+- 61 个 `Tool` 对象，全部通过类型检查与构建验证。
 - 2 个不承载卡片的交互界面：ADB 终端（含 3 条常驻快捷命令）、操作记录（可按状态筛选并导出 JSON）。
 - 品牌专区按 5 类厂商分流，`visibleTools()` 依据 `ro.product.brand` 过滤。
 - 连接时并行执行 9 条只读探针，生成 `DeviceCapabilities`，工具据此返回可用或不可用原因。
