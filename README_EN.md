@@ -2,9 +2,11 @@
 
 # Webroit
 
-**Plug in a cable, open a page, start tinkering.**
+**Connect a data cable and open a browser tab to tinker with an Android device: install apps, transfer files, open a terminal, adjust the display, check the battery, enter Fastboot — with features automatically routed by phone brand. No drivers to install, no environment to configure, no commands to memorize; every operation happens between the browser and the cable, with no server and no data collection, and it can also be installed as an offline PWA.**
 
-**Webroit** is an Android tinkering toolbox that performs ADB operations on devices directly from the browser. It removes the entire layer of "install drivers, configure the environment, type commands" and leaves a single tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 55 features today, all taking place between your browser and that one USB cable, with no server in between.
+Traditional tinkering starts with a command-line toolchain whose errors are unreadable to newcomers. Webroit connects over WebUSB and turns every step into an explicit UI action, without a backend — nothing leaves your computer.
+
+**Webroit** is an in-browser Android tinkering toolbox that performs ADB operations on devices directly. It removes the entire layer of "install drivers, configure the environment, type commands" from the user side, keeping only one tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 57 tools today (57 `Tool` objects), all taking place between the browser and the data cable, without any server.
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -35,7 +37,7 @@
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 125 source files, 26,554 lines (CSS and tests included) |
+| Code size | 129 source files, 26,950 lines (CSS and tests included) |
 | Artifact size | 536 KB across 12 files; first paint roughly 77 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
@@ -43,9 +45,9 @@
 
 ## 1. Name and Positioning
 
-> **仓库描述 / Description**：`Webroit —— 浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能已实现、136 项规划，数据不出本机 | An in-browser Android toolbox: ADB and Fastboot over WebUSB, 57 features shipped and 136 planned, all data stays local.`
+> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: connect a cable and open a browser tab to tinker with Android — apps, files, terminal, display, battery, Fastboot, with features routed by phone brand, no backend and no telemetry.`
 >
-> **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
+> **话题标签 / Topics**（20 个，仅英文）： `adb` `android` `android-debug-bridge` `android-tools` `browser` `client-side` `device-manager` `fastboot` `file-manager` `no-backend` `no-install` `preact` `privacy-first` `pwa` `screen-mirroring` `scrcpy` `typescript` `vite` `webusb` `webusb-adb`
 
 
 **Name**: Webroit. A coined word joining `Web` and `roit`, carrying no acronym meaning. The sole reason for choosing a coined term is search uniqueness — generic labels such as `WebADB` are already used by several comparable sites and cannot serve as a distinct identifier.
@@ -94,7 +96,7 @@ Webroit:            open the page → click connect → click the feature
 
 Technically, the **WebUSB API** exposes USB devices to web pages directly, and `@yume-chan/adb` (Tango) implements the full ADB protocol in TypeScript. Combined, the browser becomes an ADB client that needs nothing installed.
 
-In engineering terms, every feature is abstracted as an entry in a **tool registry**, and each entry carries its own parameter description. That single description drives three things at once: the UI form, the atomic step used by script orchestration, and the plugin extension point. This is what makes 152 planned feature points feasible within one project.
+In engineering terms, every feature is abstracted as an entry in a **tool registry**, and each entry carries its own parameter description. That single description drives three things at once: the UI form, the atomic step used by script orchestration, and the plugin extension point. This is what makes a broad feature set feasible within a single project.
 
 ### 2.4 Intended Use
 
@@ -123,7 +125,7 @@ In engineering terms, every feature is abstracted as an entry in a **tool regist
 
 ### 3.1 Currently Implemented (v0.1)
 
-Nine functional sections, ten of which carry 57 tool cards while two are whole interaction surfaces that carry no cards. `npm run build` and `tsc --noEmit` both pass.
+Twelve functional sections carry tool cards, while two more are whole interaction surfaces without cards. `npm run build` and `tsc --noEmit` both pass.
 
 | # | Section | Entries | Content |
 |---|---|---|---|
@@ -692,7 +694,7 @@ With no device available, open `dev-preview.html` to browse the interface agains
 ```bash
 npm run typecheck  # tsc once for the browser side, once for the Node side
 npm run lint       # ESLint 9 flat config, with no-explicit-any enabled
-npm test           # vitest unit tests over the pure-function layer; no browser or device needed (12 files, 37 cases)
+npm test           # vitest unit tests over the pure-function layer; no browser or device needed (23 files, 372 cases)
 npm run build      # tsc --noEmit → vite build → inject Service Worker
 npm run preview    # preview the build output locally
 ```
@@ -705,7 +707,7 @@ npm run preview    # preview the build output locally
 
 ### 7.3a Consistency Checks
 
-Twenty-two scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 39 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+Thirty-three scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 57 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
 
 These scripts start Vite and Vitest with the current Node interpreter instead of relying on a `node_modules/.bin/*` shebang: when several Node installations exist, the shebang can pick one whose signature is incompatible with a native dependency, crashing the check before the first assertion. Browser probes also pass `--no-sandbox --disable-gpu`; CI Linux and some local environments do not need or permit another browser subprocess sandbox, and the checks only read the page and DevTools protocol.
 
@@ -825,10 +827,10 @@ The workflow file is `.github/workflows/deploy.yml`, behaving as follows:
 | Trigger | Push to the `main` branch, or manual dispatch from the Actions page |
 | Permissions | `contents: read` / `pages: write` / `id-token: write`; no long-lived secrets |
 | Concurrency | One deployment at a time, `cancel-in-progress: false` to avoid leaving a half-finished site |
-| Steps | Checkout → Node 20 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **twenty-two checks** → upload → deploy |
-| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — twenty-two in all, every one after `build` |
+| Steps | Checkout → Node 20 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **thirty-three checks** (thirty-three scripts) → upload → deploy |
+| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — thirty-three in all, every one after `build` |
 
-Of those twenty-two, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
+Of those thirty-three, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
 
 On first use, set Source to **GitHub Actions** under repository Settings → Pages. On other platforms (Netlify, Vercel, Cloudflare Pages), fill in the build command `npm run build` and the output directory `dist`.
 
@@ -1497,7 +1499,7 @@ interface ByteSource {
 
 `collect()` accepts that, so the streams from `exec()` and `read()` pass straight in. The other direction — handing `File.stream()` to `sync.write()` — re-wraps it in the package's own `ReadableStream` constructor, wiring its `pull` to the DOM reader. Since both are the same constructor at runtime, this is zero-copy; it only makes the types line up.
 
-`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 125 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
+`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 129 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
 
 The one remaining convention is "the UI layer must not import `@yume-chan/adb`", still held by code review rather than a custom ESLint rule.
 

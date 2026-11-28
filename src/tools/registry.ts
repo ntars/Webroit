@@ -114,6 +114,12 @@ export const MODULES: ModuleMeta[] = [
     brandScoped: true,
   },
   {
+    id: 'fastboot',
+    title: 'Fastboot 刷机',
+    description: 'Bootloader 模式下的分区刷写与系统切换',
+    icon: 'M4 4h16v16H4zm2 2v12h12V6z',
+  },
+  {
     id: 'terminal',
     title: 'ADB 终端',
     description: '原生 shell 交互会话',

@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { type ThemeMode, DEFAULT_PREFERENCES } from '@/core/storage';
 import { preferences, resetAllPreferences, updatePreferences } from '@/ui/state/app-state';
+import { downloadDiagnostics } from '@/core/diagnostics';
 import { useSignal } from '@/ui/state/signal';
 import { useFocusTrap } from '@/ui/hooks/use-focus-trap';
 
@@ -248,9 +249,14 @@ export const SettingsSheet: FunctionComponent<{ onClose: () => void }> = ({ onCl
           <span class="settings-foot__note">
             偏好存在本机浏览器，刷新不丢；重置只清偏好，不动设备上的快照与审计记录。
           </span>
-          <button type="button" class="btn btn--ghost btn--sm" onClick={resetAllPreferences}>
-            恢复默认
-          </button>
+          <div class="settings-foot__actions">
+            <button type="button" class="btn btn--ghost btn--sm" onClick={() => downloadDiagnostics(null, [])}>
+              导出诊断
+            </button>
+            <button type="button" class="btn btn--ghost btn--sm" onClick={resetAllPreferences}>
+              恢复默认
+            </button>
+          </div>
         </footer>
       </div>
     </div>

@@ -2,9 +2,11 @@
 
 # Webroit
 
-**插上数据线，打开网页，就能玩机。**
+**连接数据线、打开浏览器标签页，即可进行 Android 玩机：安装应用、传输文件、打开终端、调节显示、查看电池、进入 Fastboot，功能会按手机品牌自动分流。无需安装驱动、无需配置环境、无需记忆命令，所有操作都在浏览器与数据线之间完成，没有服务器、不收集数据，还可安装为 PWA 离线使用。**
 
-**Webroit** 是一个在浏览器里直接对 Android 设备执行 ADB 操作的玩机工具箱。它把「装驱动、配环境、敲命令」这一整层从用户侧删掉，只留下一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断 —— 当前 57 项功能（共 57 个 Tool 对象），全部在你的浏览器和那根数据线之间完成，不经过任何服务器。
+传统设备管理需先搭建整套命令行环境，其出错信息对新手几乎不可读。此处由浏览器直接连接手机，将每一步转化为页面上的明确操作，中间不经过服务器——数据不会离开这台电脑。
+
+**Webroit** 是一个在浏览器中直接对 Android 设备执行 ADB 操作的玩机工具箱。它将「装驱动、配环境、敲命令」这一整层从用户侧移除，仅保留一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断——当前 57 项功能（共 57 个 `Tool` 对象），全部在浏览器与数据线之间完成，不经过任何服务器。
 
 ![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
 [![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
@@ -28,24 +30,24 @@
 |---|---|
 | 产品 | Webroit |
 | 版本 | 0.1.0-dev |
-| 状态 | 可运行原型：57 项功能已实现并通过构建与类型检查，12 个功能分区含品牌差异分流（原生 Android 设备显示 49 项，品牌专区不出现） |
+| 状态 | 可运行原型：57 项功能已实现并通过构建与类型检查，12 个功能分区，部分工具按手机品牌自动分流 |
 | 在线试用 | <https://ntars.github.io/Webroit/> |
 | 仓库 | <https://github.com/ntars/Webroit> |
 | 授权 | MIT |
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 129 个源文件、26,554 行（含 CSS 与测试） |
-| 产物规模 | 542.6 KB / 13 个文件，首屏 gzip 约 78.2 KB |
+| 代码规模 | 133 个源文件、26,950 行（含 CSS 与测试） |
+| 产物规模 | 543 KB / 13 个文件，首屏 gzip 约 78.2 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
 ---
 
 ## 一、项目名称与定位
 
-> **仓库描述 / Description**：`浏览器里的安卓玩机工具箱：WebUSB 直连 ADB 与 Fastboot，57 项功能，数据不出本机 | An in-browser Android toolbox with WebUSB ADB and Fastboot, 57 tools, no backend or telemetry.`
+> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: connect a cable and open a browser tab to tinker with Android — apps, files, terminal, display, battery, Fastboot, with features routed by phone brand, no backend and no telemetry.`
 >
-> **话题标签 / Topics**（20 个，仅英文）：`adb`, `android`, `android-tools`, `browser`, `fastboot`, `ntarstudio`, `pwa`, `scrcpy`, `typescript`, `webusb`, `ya-webadb`, `webroit`, `preact`, `vite`, `static-site`, `client-side`, `privacy-first`, `no-backend`, `file-manager`, `screen-mirroring`
+> **话题标签 / Topics**（20 个，仅英文）： `adb` `android` `android-debug-bridge` `android-tools` `browser` `client-side` `device-manager` `fastboot` `file-manager` `no-backend` `no-install` `preact` `privacy-first` `pwa` `screen-mirroring` `scrcpy` `typescript` `vite` `webusb` `webusb-adb`
 
 
 **名称**：Webroit。由 `Web` 与 `roit` 拼合的自造词，不承载缩写含义。选用自造词的唯一理由是检索唯一性——`WebADB` 一类通称已被多个同类站点使用，无法作为独立识别符。
@@ -94,7 +96,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 技术上，浏览器提供的 **WebUSB API** 让网页可以直接与 USB 设备通信，`@yume-chan/adb`（Tango）把 ADB 协议完整实现在 TypeScript 里，两者相加，浏览器就成了一台不需要安装任何东西的 ADB 客户端。
 
-工程上，所有功能被抽象为**工具注册表**中的一个条目，每个条目自带参数描述。同一份描述同时驱动三件事：界面表单、脚本编排的原子步骤、插件扩展点。这是 152 个功能点能在单项目内做完的关键。
+工程上，所有功能被抽象为**工具注册表**中的一个条目，每个条目自带参数描述。同一份描述同时驱动三件事：界面表单、脚本编排的原子步骤、插件扩展点。这是功能能在单个项目内铺开的关键。
 
 ### 2.4 适用场景
 
@@ -123,7 +125,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 ### 3.1 当前已实现（v0.1）
 
-9 个功能分区，其中 10 个承载 39 项工具卡片，2 个是不承载卡片的整块交互界面。`npm run build` 与 `tsc --noEmit` 全部通过。
+12 个功能分区承载工具卡片（含 terminal 与 audit），另有 2 个是不承载卡片的整块交互界面。当前 57 项功能，其中品牌专区相关工具按当前设备品牌决定是否可见。`npm run build` 与 `tsc --noEmit` 全部通过。
 
 | # | 分区 | 条目 | 内容 |
 |---|---|---|---|
@@ -708,7 +710,7 @@ npm run preview    # 本地预览构建产物
 
 ### 7.3a 一致性校验
 
-二十二份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「39 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+三十三份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「57 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 这些脚本一律用当前 Node 解释器启动 Vite 与 Vitest，而不是直接执行 `node_modules/.bin/*` 的 shebang；机器上装了多个 Node 时，后者可能选中一个与原生依赖签名不兼容的版本，让校验在测试还没开始时就崩掉。起无头 Chrome 的脚本还会带 `--no-sandbox --disable-gpu`：CI 的 Linux 与部分本机环境不需要也不允许浏览器再建一层子进程沙箱，校验只读取页面与 DevTools 协议，关掉这层不影响判据。
 
@@ -831,9 +833,9 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
 | 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十六项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，共二十二份，全部在 `build` 之后运行 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，共三十三份，全部在 `build` 之后运行 |
 
-这二十二份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这三十三份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1410,7 +1412,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 **功能**
 
-- 12 个功能分区、39 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、日志诊断、性能监控、网络与系统、品牌专区。
+- 12 个功能分区、57 项工具卡片，覆盖设备总览、应用管理、显示与输入、文件传输、系统调校、电池管理、日志诊断、性能监控、网络与系统、品牌专区。
+- 57 个 `Tool` 对象，全部通过类型检查与构建验证。
 - 2 个不承载卡片的交互界面：ADB 终端（含 3 条常驻快捷命令）、操作记录（可按状态筛选并导出 JSON）。
 - 品牌专区按 5 类厂商分流，`visibleTools()` 依据 `ro.product.brand` 过滤。
 - 连接时并行执行 9 条只读探针，生成 `DeviceCapabilities`，工具据此返回可用或不可用原因。
@@ -1520,7 +1523,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 125 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 129 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 
