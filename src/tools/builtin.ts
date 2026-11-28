@@ -33,6 +33,8 @@ import { monitorTools } from '@/tools/defs/monitor';
 import { networkTools } from '@/tools/defs/network';
 import { vendorToolsAll } from '@/tools/defs/vendor';
 import { fastbootTools } from '@/tools/defs/fastboot';
+import { terminalTools } from '@/tools/defs/terminal';
+import { auditTools } from '@/tools/defs/audit';
 
 /**
  * 宿主能力再导出。
@@ -57,4 +59,6 @@ export const BUILTIN_TOOLS: Tool[] = [
   ...networkTools,
   ...vendorToolsAll,
   ...fastbootTools,
+  ...terminalTools,
+  ...auditTools,
 ];

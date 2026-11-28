@@ -39,6 +39,8 @@
     "src/core/storage.ts",
     "src/core/audit.ts",
     "src/core/audit.test.ts",
-    "src/core/pwa.test.ts"
+    "src/core/pwa.test.ts",
+    "src/tools/defs/audit.ts",
+    "src/core/diagnostics.ts"
   ]
 }

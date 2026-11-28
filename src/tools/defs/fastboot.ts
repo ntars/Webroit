@@ -33,7 +33,7 @@ function formatBytes(bytes: number): string {
 
 export const fastbootTools: Tool[] = [
   {
-    id: 'vendor.fastboot-connect',
+    id: 'fastboot.connect',
     module: 'fastboot',
     title: 'Fastboot 连接',
     description: '切换到 Fastboot 模式，建立 WebUSB 连接',
@@ -47,7 +47,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-info',
+    id: 'fastboot.info',
     module: 'fastboot',
     title: '设备信息',
     description: '读取 fastboot 设备变量（序列号、BL 版本等）',
@@ -64,7 +64,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-partitions',
+    id: 'fastboot.partitions',
     module: 'fastboot',
     title: '分区列表',
     description: '列出所有可用分区及其大小',
@@ -81,7 +81,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-flash',
+    id: 'fastboot.flash',
     module: 'fastboot',
     title: '刷写分区',
     description: '刷写单个分区镜像（需校验文件名与分区名匹配）',
@@ -114,7 +114,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-flash_sparse',
+    id: 'fastboot.flash_sparse',
     module: 'fastboot',
     title: '刷写大镜像',
     description: '自动分片刷写超出单次下载上限的大镜像',
@@ -146,7 +146,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-boot',
+    id: 'fastboot.boot',
     module: 'fastboot',
     title: '临时启动',
     description: '不写盘，直接从内存启动镜像（适合验 recovery）',
@@ -176,7 +176,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-erase',
+    id: 'fastboot.erase',
     module: 'fastboot',
     title: '擦除分区',
     description: '擦除指定分区（白名单外禁止擦除）',
@@ -203,7 +203,7 @@ export const fastbootTools: Tool[] = [
     },
   },
   {
-    id: 'vendor.fastboot-activate-slot',
+    id: 'fastboot.activate-slot',
     module: 'fastboot',
     title: 'A/B 槽位切换',
     description: '切换 A/B 分区的活跃槽位（A 或 B）',

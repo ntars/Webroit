@@ -66,13 +66,13 @@ export class AuditLog {
       this.#db = await new Promise<IDBDatabase>((resolve, reject) => {
         const request = indexedDB.open(DB_NAME, 1);
         request.onupgradeneeded = () => {
-          const db = request.result;
+          const db = request.result!;
           if (!db.objectStoreNames.contains(STORE)) {
             const store = db.createObjectStore(STORE, { keyPath: 'id' });
             store.createIndex('at', 'at');
           }
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => resolve(request.result!);
         request.onerror = () => reject(request.error);
       });
 
