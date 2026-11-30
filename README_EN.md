@@ -45,7 +45,7 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 
 ## 1. Name and Positioning
 
-> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: connect a cable and open a browser tab to tinker with Android — apps, files, terminal, display, battery, Fastboot, with features routed by phone brand, no backend and no telemetry.`
+> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: tinker with Android from a browser tab — apps, files, terminal, display, battery, Fastboot, with no backend.`
 >
 > **话题标签 / Topics**（20 个，仅英文）： `adb` `android` `android-debug-bridge` `android-tools` `browser` `client-side` `device-manager` `fastboot` `file-manager` `no-backend` `no-install` `preact` `privacy-first` `pwa` `screen-mirroring` `scrcpy` `typescript` `vite` `webusb` `webusb-adb`
 
@@ -89,7 +89,7 @@ What actually makes people give up, though, are the moments where "it is install
 
 **Delete the entire "environment preparation" layer; implement the tinkering features thoroughly.**
 
-```
+```text
 Conventional path:  download tools → configure environment → install drivers → connect device → type commands → check docs → type again
 Webroit:            open the page → click connect → click the feature
 ```
@@ -183,7 +183,7 @@ Vendor-specific capabilities are therefore collected into the **vendor zone**, d
 
 Five vendors are covered today: Xiaomi, OPPO/OnePlus/realme, vivo/iQOO, Huawei/Honor, and Samsung. Every component is labelled with an objective function name and its actual impact, for example:
 
-```
+```text
 System ad service        com.miui.systemAdSolution     Impact: promotional slots inside system apps disappear; app functionality unaffected
 Usage statistics         com.miui.analytics            Impact: usage behaviour is no longer reported; system updates unaffected
 Quick App framework      com.miui.hybrid               Impact: Quick Apps cannot launch; ordinary apps unaffected
@@ -1043,7 +1043,7 @@ The reason is not technical difficulty but an unresolved security boundary: a pl
 
 The following is the actual v0.1 structure, matching the repository contents. Items marked "planned" do not exist yet.
 
-```
+```text
 Webroit/
 ├── index.html                      # Application entry HTML with PWA metadata and a noscript notice
 ├── package.json                    # Dependencies and scripts; build chains tsc → vite → SW injection
@@ -1519,7 +1519,7 @@ Both licenses allow commercial use, modification, closed-source distribution and
 
 This project is a backend-less static PWA: no server, no database, the build runs directly in the user's browser. There is therefore no "network service" for AGPL's Section 13 to constrain — anyone curious about the implementation can simply open DevTools.
 
-```
+```text
 Copyright (c) 2026 星玖工作室 Ntarstudio
 
 Licensed under the Apache License, Version 2.0 (the "License");
@@ -1591,7 +1591,7 @@ The output should be 25. A different number means something was added or removed
 
 ## Disclaimer
 
-```
+```text
 By using this tool you acknowledge and accept the following:
 
 1. This tool operates Android devices directly through the ADB / Fastboot
