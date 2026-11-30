@@ -674,7 +674,7 @@ L2/L3 操作的确认按钮不使用主色调，改用中性色 + 明确的动�
 
 | 项 | 要求 | 说明 |
 |---|---|---|
-| Node.js | ≥ 20 | CI 使用 20 LTS，本地开发实测于 22.22.2 |
+| Node.js | ≥ 22 | 22 起才有全局 `WebSocket`；`scripts/probe-*.mjs` 九份探针靠它走 CDP，20 上一律抛 `WebSocket is not defined`。CI 与本地均实测于 22.22.2 |
 | 包管理器 | npm ≥ 10 | 项目提供 `package-lock.json`，建议用 `npm ci` |
 | 浏览器（开发/使用） | Chrome / Edge / 其他 Chromium 内核 | 非 Chromium 内核无 WebUSB 实现 |
 | 协议 | HTTPS 或 `localhost` | WebUSB 要求安全上下文 |
@@ -832,10 +832,10 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 触发 | 推送 `main` 分支，或在 Actions 页面手动触发 |
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
-| 步骤 | 检出 → Node 20 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **十六项校验** → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，共三十三份，全部在 `build` 之后运行 |
+| 步骤 | 检出 → Node 22 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **二十二项校验**（33 份脚本中已接线的部分） → 上传 → 发布 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，其中 22 份已接入 CI，全部在 `build` 之后运行；余下 11 份（`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`）因依赖未登记而跑不起来，见 15.3 第 7 项 |
 
-这三十三份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这 33 份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1400,8 +1400,9 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | 2 | 部分厂商 ROM 限制 `pm` / `settings` | 命令返回权限错误 | 显示原始错误 + 厂商说明 |
 | 3 | GPU 负载读数不可靠 | 各厂商 sysfs 节点不同 | 不可读时标注而非显示 0 |
 | 4 | Service Worker 更新需手动刷新 | 用户可能长时间停留在旧版本 | 顶部横条提示，不自动刷新以免打断操作 |
-| 5 | 端到端测试缺席 | 真实 USB 握手与多机型行为无法在 CI 里回归 | 纯函数层单元测试已接入 CI，端到端待补,见路线图 |
+| 5 | 端到端测试缺席 | 真实 USB 握手与多机型行为无法在 CI 里回归 | 纯函数层单元测试已接入 CI，端到端待补，见路线图 |
 | 6 | `catalogStats()` 的「通用数」口径偏小 | `webroit tools --stats` 报**通用 43 / 每台 45**，界面实际是**通用 51 / 每台 53**；差 8 项即 Fastboot 分区的工具 | 已知，未修。根因是它按 `entry.vendor` 判品牌专属，而 `fastboot.ts` 里 8 个工具为标明「小米机型可用」带了 `vendor: 'xiaomi'`；但可见性判定走的是 `visibleTools()`，只在 `module === 'vendor'` 时按品牌过滤，故这 8 项对所有设备都显示。README 与 `builtin.test.ts` 一律以界面的 51 / 53 为准 |
+| 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | 已知，未修（本轮由 `verify:ci` 首次拦下）。它们 `import('@webdevtools/protocol')` 取 CDP、`import('puppeteer-core')` 取 `BrowserConnection`，而这两个包**从未出现在 `package.json` 里**，因此自 `30b90fe` 加入仓库那天起就没跑通过一次：`ERR_MODULE_NOT_FOUND`。它们由 23 份可运行脚本里的 `probe-focus.mjs` 复制骨架而来，后者用 Node 22 自带的全局 `WebSocket` 直写 CDP，不依赖这两个包 —— 复制时保留了旧 import 却没保留旧实现。修法是照 `probe-focus` 重写连接段，再逐份接进 CI |
 
 ---
 
