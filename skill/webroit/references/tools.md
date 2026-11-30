@@ -2,13 +2,13 @@
 
 > 本文件由 `scripts/gen-skill-docs.mjs` 从代码自动生成，请勿手改。
 
-共 47 个工具：通用 37 个，每台设备可用 39 个，覆盖 5 个品牌。
+共 61 个工具：通用 43 个，每台设备可用 45 个，覆盖 5 个品牌。
 
-风险分布：只读 18 · 可逆 11 · 需确认 13 · 高危 5
+风险分布：只读 24 · 可逆 14 · 需确认 15 · 高危 8
 
 ## 索引
 
-- **设备总览**：`device.reboot`
+- **设备总览**：`device.info`、`device.reboot`、`device.serial`
 - **应用管理**：`apps.batch`、`apps.control`、`apps.data`、`apps.inspect`、`apps.installState`、`apps.lock`、`apps.permissions`
 - **显示与输入**：`display.input`、`display.read`、`display.record`、`display.screenshot`、`display.write`
 - **文件传输**：`files.extract`、`files.install`、`files.list`、`files.transfer`
@@ -18,8 +18,18 @@
 - **性能监控**：`monitor.processes`、`monitor.snapshot`
 - **网络与系统**：`network.dns`、`network.forward`、`network.props`、`network.snapshot`、`network.tcpip`、`network.timezone`
 - **品牌专区**：`vendor.huawei.disable`、`vendor.huawei.scan`、`vendor.oppo.disable`、`vendor.oppo.scan`、`vendor.samsung.disable`、`vendor.samsung.scan`、`vendor.vivo.disable`、`vendor.vivo.scan`、`vendor.xiaomi.disable`、`vendor.xiaomi.scan`
+- **Fastboot 刷机**：`fastboot.activate-slot`、`fastboot.boot`、`fastboot.connect`、`fastboot.erase`、`fastboot.flash`、`fastboot.flash_sparse`、`fastboot.info`、`fastboot.partitions`
+- **ADB 终端**：`terminal.logcat`、`terminal.run`
+- **操作记录**：`audit.clear`、`audit.list`
 
 ## 设备总览
+
+### `device.info` · 设备信息
+
+读取设备基本信息（序列号、型号、Android 版本等）
+
+- 风险：**只读**（直接调用）
+- 参数：无
 
 ### `device.reboot` · 重启设备
 
@@ -30,6 +40,13 @@
 | 参数 | 说明 |
 | --- | --- |
 | `mode` | 必填 · 类型 select · 默认 `"system"` · 取值 `system` / `recovery` / `bootloader` / `fastboot` / `edl` / `poweroff`<br>进入 Recovery / Bootloader / EDL 后 ADB 连接会断开，属正常现象 |
+
+### `device.serial` · 序列号查询
+
+读取设备序列号（serialno）
+
+- 风险：**只读**（直接调用）
+- 参数：无
 
 ## 应用管理
 
@@ -515,6 +532,132 @@ Wi-Fi 状态、IP 地址、DNS 与时区
 - 风险：**只读**（直接调用）
 - 仅限品牌：小米 / 红米
 - 参数：无
+
+## Fastboot 刷机
+
+### `fastboot.activate-slot` · A/B 槽位切换
+
+切换 A/B 分区的活跃槽位（A 或 B）
+
+- 风险：**需确认**（需 `allowDangerous`）
+- 仅限品牌：小米 / 红米
+
+| 参数 | 说明 |
+| --- | --- |
+| `slot` | 必填 · 类型 select · 默认 `"a"` · 取值 `a` / `b`<br>目标槽位 |
+
+### `fastboot.boot` · 临时启动
+
+不写盘，直接从内存启动镜像（适合验 recovery）
+
+- 风险：**需确认**（需 `allowDangerous`）
+- 仅限品牌：小米 / 红米
+
+| 参数 | 说明 |
+| --- | --- |
+| `file` | 必填 · 类型 file<br>选择 boot/recovery 镜像 |
+
+### `fastboot.connect` · Fastboot 连接
+
+切换到 Fastboot 模式，建立 WebUSB 连接
+
+- 风险：**可逆**（直接调用）
+- 仅限品牌：小米 / 红米
+- 参数：无
+
+### `fastboot.erase` · 擦除分区
+
+擦除指定分区（白名单外禁止擦除）
+
+- 风险：**高危**（需 `allowDangerous`）
+- 仅限品牌：小米 / 红米
+
+| 参数 | 说明 |
+| --- | --- |
+| `partition` | 必填 · 类型 text<br>分区名，例如 cache |
+
+### `fastboot.flash` · 刷写分区
+
+刷写单个分区镜像（需校验文件名与分区名匹配）
+
+- 风险：**高危**（需 `allowDangerous`）
+- 仅限品牌：小米 / 红米
+
+| 参数 | 说明 |
+| --- | --- |
+| `partition` | 必填 · 类型 text<br>分区名，例如 boot |
+| `file` | 必填 · 类型 file<br>选择对应的 .img 文件 |
+
+### `fastboot.flash_sparse` · 刷写大镜像
+
+自动分片刷写超出单次下载上限的大镜像
+
+- 风险：**高危**（需 `allowDangerous`）
+- 仅限品牌：小米 / 红米
+
+| 参数 | 说明 |
+| --- | --- |
+| `partition` | 必填 · 类型 text<br>分区名，例如 system |
+| `file` | 必填 · 类型 file<br>支持 sparse.img 或普通 img 文件 |
+
+### `fastboot.info` · 设备信息
+
+读取 fastboot 设备变量（序列号、BL 版本等）
+
+- 风险：**只读**（直接调用）
+- 仅限品牌：小米 / 红米
+- 参数：无
+
+### `fastboot.partitions` · 分区列表
+
+列出所有可用分区及其大小
+
+- 风险：**只读**（直接调用）
+- 仅限品牌：小米 / 红米
+- 参数：无
+
+## ADB 终端
+
+### `terminal.logcat` · 查看 Logcat 日志
+
+实时抓取设备 Logcat 输出，支持过滤标签与优先级
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `tag` | 可选 · 类型 text<br>标签过滤，例如 ActivityManager |
+| `priority` | 可选 · 类型 select · 默认 `"info"` · 取值 `all` / `debug` / `info` / `warn` / `error`<br>最低优先级 |
+| `lines` | 可选 · 类型 number · 默认 `100`<br>最大行数 |
+
+### `terminal.run` · 执行 Shell 命令
+
+在设备上运行任意 ADB shell 命令，返回 stdout / stderr / 退出码
+
+- 风险：**可逆**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `command` | 必填 · 类型 textarea<br>支持多行命令；危险操作（rm / setprop 等）需二次确认，例如 pm list packages -3 |
+
+## 操作记录
+
+### `audit.clear` · 清空操作日志
+
+清除所有审计记录，此操作不可恢复
+
+- 风险：**可逆**（直接调用）
+- 参数：无
+
+### `audit.list` · 查看操作日志
+
+列出最近的操作记录，包括成功 / 失败状态与执行命令
+
+- 风险：**只读**（直接调用）
+
+| 参数 | 说明 |
+| --- | --- |
+| `limit` | 可选 · 类型 number · 默认 `50`<br>最大条数 |
 
 ## 通用约定
 

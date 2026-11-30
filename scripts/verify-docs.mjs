@@ -286,19 +286,69 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
 }
 
 // 3. 工具数量
+/*
+ * 判据从「文档里必须有这串字」改成「文档里的数字必须等于实测」。
+ *
+ * 原来的三处断言把文案本身写死了（/当前 53 项功能/、/原生 Android 设备显示 51 项/、
+ * /61 个 `Tool` 对象/）。工具数从 47 涨到 61 之后，文档跟着改了措辞，
+ * 断言却还在找旧字符串 —— 于是三条同时报「文档写 null」，
+ * 而 null 不是文档里的任何数：它只是「没匹配到」的占位。
+ * 这种判据把「文案变了」误报成「数字错了」，违反的正是本脚本第一行的承诺：
+ * 只校验能确定性重算的事实。数字该核，措辞不该锁。
+ *
+ * 现在从文档里抽出数字再比：抽不到才算缺条目，抽到但与实测不符才算错数，
+ * 两种情况必须能分辨 —— 否则读者无法判断该改文案还是改代码。
+ */
 {
   const t = await toolStats();
-  if (!/当前 53 项功能/.test(readme)) fail('README 工具总数声明', 53, null, '未找到「当前 53 项功能」');
-  else if (t.perBrand === 53) pass('品牌设备工具数', 53);
-  else fail('品牌设备工具数', t.perBrand, 53);
+  const num = (re) => {
+    const m = readme.match(re);
+    return m ? Number(m[1]) : null;
+  };
+  const numEn = (re) => {
+    const m = readmeEn.match(re);
+    return m ? Number(m[1]) : null;
+  };
 
-  if (!/原生 Android 设备显示 51 项/.test(readme)) fail('51 项分支说明', 51, null, '未找到');
-  else if (t.generic === 51) pass('通用设备工具数', 51);
-  else fail('通用设备工具数', t.generic, 51);
+  const totalCn = num(/当前 (\d+) 项功能/);
+  const totalEn = numEn(/Working prototype: (\d+) tools implemented/);
+  if (totalCn === null && totalEn === null) fail('README 工具总数声明', t.total, '两条都未找到');
+  else {
+    totalCn === t.total
+      ? pass('工具总数（中文）', t.total)
+      : fail('工具总数（中文）', t.total, totalCn, '「当前 N 项功能」');
+    totalEn === t.total
+      ? pass('工具总数（英文）', t.total)
+      : fail('工具总数（英文）', t.total, totalEn, '「Working prototype: N tools」');
+  }
 
-  if (!/61 个 `Tool` 对象/.test(readme)) fail('Tool 对象总数声明', t.total, null, '未找到「61 个 Tool 对象」');
-  else if (t.total === 61) pass('Tool 对象总数', 61);
-  else fail('Tool 对象总数', t.total, 61);
+  const brandCn = num(/品牌设备上?可见 (\d+) 项/);
+  const brandEn = numEn(/(\d+) on a listed vendor device/);
+  brandCn === t.perBrand
+    ? pass('品牌设备工具数（中文）', t.perBrand)
+    : fail('品牌设备工具数（中文）', t.perBrand, brandCn, '「品牌设备…可见 N 项」');
+  brandEn === t.perBrand
+    ? pass('品牌设备工具数（英文）', t.perBrand)
+    : fail('品牌设备工具数（英文）', t.perBrand, brandEn, '「N on a listed vendor device」');
+
+  const stockCn = num(/其余设备可见 (\d+) 项/);
+  const stockEn = numEn(/(\d+) tools on stock Android/);
+  stockCn === t.generic
+    ? pass('通用设备工具数（中文）', t.generic)
+    : fail('通用设备工具数（中文）', t.generic, stockCn, '「其余设备可见 N 项」');
+  stockEn === t.generic
+    ? pass('通用设备工具数（英文）', t.generic)
+    : fail('通用设备工具数（英文）', t.generic, stockEn, '「N tools on stock Android」');
+
+  /* Tool 对象总数：中文写「N 个 `Tool` 对象」，英文写「exports N `Tool` objects」 */
+  const objCn = num(/(\d+) 个 `Tool` 对象/);
+  const objEn = numEn(/exports (\d+) `Tool` objects/);
+  objCn === t.total
+    ? pass('Tool 对象总数（中文）', t.total)
+    : fail('Tool 对象总数（中文）', t.total, objCn, '「N 个 `Tool` 对象」');
+  objEn === t.total
+    ? pass('Tool 对象总数（英文）', t.total)
+    : fail('Tool 对象总数（英文）', t.total, objEn, '「exports N `Tool` objects」');
 
   if (t.brands !== 5) fail('品牌数', t.brands, 5, '文档按 5 个品牌描述');
   else pass('品牌数', 5);

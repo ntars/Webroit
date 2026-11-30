@@ -38,7 +38,7 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
 | Code size | 129 source files, 26,950 lines (CSS and tests included) |
-| Artifact size | 536 KB across 12 files; first paint roughly 77 KB gzipped |
+| Artifact size | 547 KB across 13 files; first paint roughly 80.4 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
 ---
@@ -145,8 +145,8 @@ The terminal and operation log are marked 0 because they are not "a set of execu
 
 | Device | Visible tools | Notes |
 |---|---|---|
-| Xiaomi / OPPO / vivo / Huawei / Samsung | 55 | 45 generic plus 10 for that vendor |
-| Stock Android or any other brand | 37 | The vendor zone is not shown, hence two fewer |
+| Xiaomi / OPPO / vivo / Huawei / Samsung | 53 | 51 generic plus 2 for that vendor |
+| Stock Android or any other brand | 51 | The vendor zone is not shown, hence two fewer |
 
 55 therefore denotes **the count visible on a supported vendor's device**, and that is the convention used throughout this document. Running `grep -c "id: '" src/tools/builtin.ts` yields 32 because the two vendor `id` values are built with template literals and do not match the literal pattern.
 
@@ -333,7 +333,7 @@ When a new version is found it **does not take over automatically**: after preca
 
 **Value**: a web page can only be used by a human. But "freeze this batch of preinstalled apps" or "put this machine's DPI back" is work that scripts and AI agents do far faster than people. If the only way to trigger a feature is clicking, its usefulness is capped at "someone is watching the screen".
 
-**Implementation**: the transport layer is extracted into a single interface, `DeviceDriver`. The web side implements it over WebUSB; the CLI implements it over `child_process` calling the local adb binary. `ShellContext` → services → the 47 tools depend only on the interface, so **not a line of business logic was rewritten** — both transports run the same code.
+**Implementation**: the transport layer is extracted into a single interface, `DeviceDriver`. The web side implements it over WebUSB; the CLI implements it over `child_process` calling the local adb binary. `ShellContext` → services → the 61 tools depend only on the interface, so **not a line of business logic was rewritten** — both transports run the same code.
 
 That yields three entry points:
 
@@ -341,7 +341,7 @@ That yields three entry points:
 |---|---|---|
 | Web | people | open https://ntars.github.io/Webroit/ , WebUSB direct, no local adb needed |
 | CLI | scripts / developers in a terminal | `webroit run display.read --json` |
-| MCP Server | AI agents | stdio transport, 48 tools (47 features + device listing) injected automatically |
+| MCP Server | AI agents | stdio transport, 62 tools (61 features + device listing) injected automatically |
 
 **Why not "add a chat box to the page"**: that only stuffs a model into the page, and the user still has to open the page and plug in the cable themselves. The actual need is for an **external** agent to read device state and act on it, so this ships as an MCP Server plus a CLI, letting the agent call from its own environment.
 
@@ -1134,13 +1134,13 @@ Measurement environment: macOS 15 / Apple Silicon, Node.js 22.22.2, Vite 7.3.8, 
 
 | Artifact | Raw size | gzip | Notes |
 |---|---|---|---|
-| `index-*.js` | 197.3 KB | 67.0 KB | Required for first paint: Preact, tool registry, all services and views |
+| `index-*.js` | 208.5 KB | 70.2 KB | Required for first paint: Preact, tool registry, all services and views |
 | `index-*.css` | 51.2 KB | 9.1 KB | Five stylesheets merged |
 | `adb-*.js` | 71.7 KB | 21.7 KB | ADB transport layer, loaded on connect |
 | `index.html` | 2.2 KB | 1.1 KB | Includes PWA metadata |
 | Icons total | 202.7 KB | — | 192 / 512 / maskable / apple-touch |
-| **First paint total** | **about 251 KB** | **about 77 KB** | JS + CSS + HTML, excluding icons |
-| **Full artifact** | **536 KB** | **—** | 12 files in `dist/` |
+| **First paint total** | **about 262 KB** | **about 80 KB** | JS + CSS + HTML, excluding icons |
+| **Full artifact** | **547 KB** | **—** | 13 files in `dist/` |
 
 Build time 0.8 seconds, 226 modules. Type checking via `tsc --noEmit` reports zero errors.
 
@@ -1160,18 +1160,18 @@ The 39 tool definitions live in ten files under `src/tools/defs/`, all of them i
 
 | Item | gzip | Share of first paint |
 |---|---|---|
-| First paint bundle (whole `src/main.tsx`) | 66.60 KB | 100% |
-| `defs/` total share of first paint gzip | 8.17 KB | **about 12.3%** |
-| ├ of which deferrable (all 47 `run()` bodies stubbed) | 2.81 KB | **about 4.2%** |
-| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 5.36 KB | about 8.0% |
+| First paint bundle (whole `src/main.tsx`) | 69.88 KB | 100% |
+| `defs/` total share of first paint gzip | 9.48 KB | **about 13.56%** |
+| ├ of which deferrable (all 50 `run()` bodies stubbed) | 3.53 KB | **about 5.05%** |
+| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 5.95 KB | about 8.51% |
 
-Marginal contribution per file (stubbed alone, others intact): `network` 2.82% / `apps` 2.31% / `display` 2.19% / `system` 2.13% / `diagnostics` 1.56% / `files` 1.31% / `battery` 0.77% / `vendor` 0.74% / `monitor` 0.62% / `device` 0.34%.
+Marginal contribution per file (stubbed alone, others intact; 12 files sum to 9.00 KB): `apps` 2.00% / `display` 1.97% / `system` 1.83% / `fastboot` 1.34% / `network` 1.32% / `files` 1.05% / `diagnostics` 0.81% / `battery` 0.69% / `vendor` 0.65% / `terminal` 0.61% / `audit` 0.32% / `monitor` 0.29%.
 
 Conclusion and reasoning:
 
-1. **Only 2.81 KB is deferrable — 4.21% of first paint**, far below the 10% threshold hard-coded in the script. Saving two-odd KB would cost a loading and failure path on every tool. Not worth it.
-2. **The remaining 8.05% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
-3. **First paint gzip is 66.6 KB — 16.7% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
+1. **Only 3.53 KB is deferrable — 5.05% of first paint**, far below the 10% threshold hard-coded in the script. Saving three-odd KB would cost a loading and failure path on every tool. Not worth it.
+2. **The remaining 8.51% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
+3. **First paint gzip is 69.9 KB — 17.5% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
 
 The threshold is not arbitrary: split only at ≥ 10%. The script's value is not today's green light; it is that if someone later fattens a tool's execution body, this conclusion fails automatically and turns red instead of sitting in the docs quietly lying.
 
@@ -1377,6 +1377,7 @@ Outside a secure context (HTTP and not localhost), neither the Service Worker no
 | 3 | GPU load readings are unreliable | sysfs nodes differ across vendors | Labelled as unavailable rather than shown as 0 |
 | 4 | Service Worker updates require a manual refresh | Users may stay on an old version for a long time | A top bar prompts; no automatic refresh to avoid interrupting work |
 | 5 | End-to-end tests are absent | Real USB handshakes and multi-device behaviour cannot regress in CI | Unit tests cover the pure-function layer in CI; end-to-end pending, see the roadmap |
+| 6 | `catalogStats()` under-counts the generic figure | `webroit tools --stats` reports **43 generic / 45 per device**, while the interface actually offers **51 / 53**; the gap of 8 is the Fastboot section | Known, not fixed. It classifies by `entry.vendor`, and eight tools in `fastboot.ts` carry `vendor: 'xiaomi'` to mark Xiaomi-only availability — but visibility is decided by `visibleTools()`, which filters by brand only when `module === 'vendor'`, so those eight are shown on every device. The README and `builtin.test.ts` both follow the interface figure of 51 / 53 |
 
 ---
 
