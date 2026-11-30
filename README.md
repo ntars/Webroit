@@ -45,7 +45,7 @@
 
 ## 一、项目名称与定位
 
-> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: connect a cable and open a browser tab to tinker with Android — apps, files, terminal, display, battery, Fastboot, with features routed by phone brand, no backend and no telemetry.`
+> **仓库描述 / Description**：`Webroit：连接数据线、打开浏览器标签页，即可进行 Android 玩机——装应用、传文件、开终端、调显示、看电池、进 Fastboot，功能按品牌分流，无后端、不收集数据，可装成 PWA。 | Webroit: tinker with Android from a browser tab — apps, files, terminal, display, battery, Fastboot, with no backend.`
 >
 > **话题标签 / Topics**（20 个，仅英文）： `adb` `android` `android-debug-bridge` `android-tools` `browser` `client-side` `device-manager` `fastboot` `file-manager` `no-backend` `no-install` `preact` `privacy-first` `pwa` `screen-mirroring` `scrcpy` `typescript` `vite` `webusb` `webusb-adb`
 
@@ -89,7 +89,7 @@
 
 **把「环境准备」整层删掉，把「玩机功能」做全。**
 
-```
+```text
 传统路径：  下载工具 → 配环境 → 装驱动 → 连设备 → 敲命令 → 查文档 → 再敲
 Webroit：    打开网页 → 点连接 → 点功能
 ```
@@ -183,7 +183,7 @@ Webroit：    打开网页 → 点连接 → 点功能
 
 目前覆盖小米、OPPO/一加/真我、vivo/iQOO、华为/荣耀、三星五个品牌。每项组件都标注客观功能名与实际影响，例如：
 
-```
+```text
 系统广告服务        com.miui.systemAdSolution     影响：系统应用内的推广位会消失，不影响应用功能
 使用数据统计        com.miui.analytics            影响：不再上报使用行为，系统更新不受影响
 快应用框架          com.miui.hybrid               影响：快应用无法启动，普通应用不受影响
@@ -1048,7 +1048,7 @@ interface DeviceCapabilities {
 
 以下为 v0.1 的实际结构，与仓库内容一致。标注「规划」的条目尚未创建。
 
-```
+```text
 Webroit/
 ├── index.html                      # 应用入口 HTML，含 PWA 元信息与 noscript 提示
 ├── package.json                    # 依赖与脚本；build 串起 tsc → vite → SW 注入
@@ -1542,7 +1542,7 @@ interface ByteSource {
 
 **默认归属**：本项目全部自研文件适用根 `LICENSE`（MIT）。本仓库没有 `bin/` 目录（命令行入口是 `src/node/cli.ts`，产物不入库）；逐路径路由与再分发须保留的文件清单见 [LICENSE](LICENSE)。
 
-```
+```text
 Copyright (c) 2026 星玖工作室 Ntarstudio
 
 
@@ -1618,7 +1618,7 @@ node -e "const d=require('./package-lock.json');const p=d.packages;const s=new S
 
 ## 免责声明
 
-```
+```text
 使用本工具即表示你已理解并接受以下内容：
 
 1. 本工具通过 ADB / Fastboot 协议直接操作 Android 设备，属于底层操作。
