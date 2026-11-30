@@ -671,7 +671,7 @@ The complete dependency tree, including transitive dependencies and platform bin
 
 | Item | Requirement | Notes |
 |---|---|---|
-| Node.js | ≥ 20 | CI uses 20 LTS; local development measured on 22.22.2 |
+| Node.js | ≥ 22 | The global `WebSocket` only exists from 22 onwards; the nine `scripts/probe-*.mjs` probes need it for CDP and throw `WebSocket is not defined` on 20. CI and local development are both measured on 22.22.2 |
 | Package manager | npm ≥ 10 | `package-lock.json` is provided; `npm ci` is recommended |
 | Browser (development and use) | Chrome / Edge / other Chromium-based | Non-Chromium engines have no WebUSB implementation |
 | Protocol | HTTPS or `localhost` | WebUSB requires a secure context |
@@ -827,10 +827,10 @@ The workflow file is `.github/workflows/deploy.yml`, behaving as follows:
 | Trigger | Push to the `main` branch, or manual dispatch from the Actions page |
 | Permissions | `contents: read` / `pages: write` / `id-token: write`; no long-lived secrets |
 | Concurrency | One deployment at a time, `cancel-in-progress: false` to avoid leaving a half-finished site |
-| Steps | Checkout → Node 20 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **thirty-three checks** (thirty-three scripts) → upload → deploy |
-| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — thirty-three in all, every one after `build` |
+| Steps | Checkout → Node 22 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **22 checks** (the wired subset of the 33 scripts) → upload → deploy |
+| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — the 22 wired into CI, every one after `build`. The remaining 11 (`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`) cannot run because their dependencies were never declared — see 15.3 item 7 |
 
-Of those thirty-three, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
+Of those 33, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
 
 On first use, set Source to **GitHub Actions** under repository Settings → Pages. On other platforms (Netlify, Vercel, Cloudflare Pages), fill in the build command `npm run build` and the output directory `dist`.
 
@@ -1378,6 +1378,7 @@ Outside a secure context (HTTP and not localhost), neither the Service Worker no
 | 4 | Service Worker updates require a manual refresh | Users may stay on an old version for a long time | A top bar prompts; no automatic refresh to avoid interrupting work |
 | 5 | End-to-end tests are absent | Real USB handshakes and multi-device behaviour cannot regress in CI | Unit tests cover the pure-function layer in CI; end-to-end pending, see the roadmap |
 | 6 | `catalogStats()` under-counts the generic figure | `webroit tools --stats` reports **43 generic / 45 per device**, while the interface actually offers **51 / 53**; the gap of 8 is the Fastboot section | Known, not fixed. It classifies by `entry.vendor`, and eight tools in `fastboot.ts` carry `vendor: 'xiaomi'` to mark Xiaomi-only availability — but visibility is decided by `visibleTools()`, which filters by brand only when `module === 'vendor'`, so those eight are shown on every device. The README and `builtin.test.ts` both follow the interface figure of 51 / 53 |
+| 7 | Eleven probe scripts have never been runnable | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` — eleven files covering ten sections plus the device overview | Known, not fixed (first caught by `verify:ci` this round). They `import('@webdevtools/protocol')` for CDP and `import('puppeteer-core')` for `BrowserConnection`, and **neither package has ever appeared in `package.json`**, so not one of them has run since `30b90fe` added them: `ERR_MODULE_NOT_FOUND`. Their skeleton was copied from `probe-focus.mjs`, which drives CDP directly over the global `WebSocket` that ships with Node 22 and needs neither package — the copy kept the old imports but not the old implementation. The fix is to rewrite the connect section after `probe-focus` and wire each one into CI |
 
 ---
 
