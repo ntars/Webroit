@@ -1403,6 +1403,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | 5 | 端到端测试缺席 | 真实 USB 握手与多机型行为无法在 CI 里回归 | 纯函数层单元测试已接入 CI，端到端待补，见路线图 |
 | 6 | `catalogStats()` 的「通用数」口径偏小 | `webroit tools --stats` 报**通用 43 / 每台 45**，界面实际是**通用 51 / 每台 53**；差 8 项即 Fastboot 分区的工具 | 已知，未修。根因是它按 `entry.vendor` 判品牌专属，而 `fastboot.ts` 里 8 个工具为标明「小米机型可用」带了 `vendor: 'xiaomi'`；但可见性判定走的是 `visibleTools()`，只在 `module === 'vendor'` 时按品牌过滤，故这 8 项对所有设备都显示。README 与 `builtin.test.ts` 一律以界面的 51 / 53 为准 |
 | 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | 已知，未修（本轮由 `verify:ci` 首次拦下）。它们 `import('@webdevtools/protocol')` 取 CDP、`import('puppeteer-core')` 取 `BrowserConnection`，而这两个包**从未出现在 `package.json` 里**，因此自 `30b90fe` 加入仓库那天起就没跑通过一次：`ERR_MODULE_NOT_FOUND`。它们由 23 份可运行脚本里的 `probe-focus.mjs` 复制骨架而来，后者用 Node 22 自带的全局 `WebSocket` 直写 CDP，不依赖这两个包 —— 复制时保留了旧 import 却没保留旧实现。修法是照 `probe-focus` 重写连接段，再逐份接进 CI |
+| 8 | `verify:entrypoints` 抽 README 数字的两条正则过期 | `npm run verify:entrypoints` 报「品牌设备可用数 文档 61 / 实际 45；通用设备可用数 文档 未找到 / 实际 43」，**一条报错里三个数字有两个是错的**（真值 53 对 45） | 已知，未修。`scripts/verify-entrypoints.mjs:147-158` 的 `readmeClaims()` 里 `perBrand` 抓 `/当前 (\d+) 项功能/` 抓到的是**工具总数 61**，`generic` 抓 `/原生 Android 设备显示 (\d+) 项/` 那句 README 里已经没有了得 `null`。与 `verify-docs.mjs` 修之前是同一个病（`R-WEB-08`：门禁守数字不守措辞），`561aff0` 只治了 docs 那一半。修法是把两条正则换成 `/品牌设备上可见 (\d+) 项/` 与 `/其余设备可见 (\d+) 项/`，**不要改 README 去迎合旧正则** |
 
 ---
 
