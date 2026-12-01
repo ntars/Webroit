@@ -256,8 +256,14 @@ if (!existsSync(MODULE)) {
 
 /* ─────────────── D. 相对引用必须真的存在 ─────────────── */
 
+/*
+ * 扫的是 `noComment` 而不是 `raw`：本文件开头就写着「判据一律跑在剥掉注释的源码上」，
+ * 唯独 D 段漏了 —— 于是 `verify-split-budget.mjs` 注释里举的那条相对 import 例子
+ * 被当成真引用，报出「verify-split-budget.mjs → ./defs/device 不存在」。
+ * 判据误报比缺判据更坏：它教人忽略红灯。注释不是代码，这里不该有例外。
+ */
 const badImports = [];
-for (const [name, src] of raw) {
+for (const [name, src] of noComment) {
   for (const match of src.matchAll(/from\s+['"](\.\.?\/[^'"]+)['"]/g)) {
     const target = join(SCRIPTS_DIR, match[1]);
     if (!existsSync(target)) badImports.push(`${name} → ${match[1]}`);

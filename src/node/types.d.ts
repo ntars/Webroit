@@ -8,7 +8,14 @@
  * 会直接 return，所以这些声明只是骗过编译器。
  */
 
-/* eslint-disable no-var, @typescript-eslint/no-namespace */
+/*
+ * 只禁 `no-var`：这里的 `declare var` 是给编译器看的全局声明，
+ * 换成 `declare const` 后 `audit.ts` 的 `typeof indexedDB === 'undefined'`
+ * 会被判成恒假（编译器认为 const 一定已声明），运行时的守卫就失去意义。
+ * `@typescript-eslint/no-namespace` 曾在禁用列表里但没有命名空间，
+ * 属于「抄来的指令」，ESLint 9 会为它报 unused directive。
+ */
+/* eslint-disable no-var */
 
 declare var indexedDB: {
   open(

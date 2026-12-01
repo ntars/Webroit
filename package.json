@@ -38,7 +38,19 @@
     "verify:marks": "node scripts/probe-marks-persist.mjs",
     "verify:session": "node scripts/probe-term-session.mjs",
     "verify:route": "node scripts/probe-route.mjs",
-    "verify:toggle": "node scripts/probe-theme-toggle.mjs"
+    "verify:toggle": "node scripts/probe-theme-toggle.mjs",
+    "verify:apps": "node scripts/probe-apps.mjs",
+    "verify:battery": "node scripts/probe-battery.mjs",
+    "verify:device": "node scripts/probe-device.mjs",
+    "verify:diagnostics": "node scripts/probe-diagnostics.mjs",
+    "verify:display": "node scripts/probe-display.mjs",
+    "verify:fastboot": "node scripts/probe-fastboot.mjs",
+    "verify:files": "node scripts/probe-files.mjs",
+    "verify:monitor": "node scripts/probe-monitor.mjs",
+    "verify:network": "node scripts/probe-network.mjs",
+    "verify:system": "node scripts/probe-system.mjs",
+    "verify:vendor": "node scripts/probe-vendor.mjs",
+    "verify:hardware": "node scripts/verify-hardware.mjs"
   },
   "dependencies": {
     "@yume-chan/adb": "^2.6.4",

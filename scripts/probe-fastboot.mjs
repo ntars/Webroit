@@ -1,67 +1,69 @@
 /**
- * 刷机分区的无头 Chrome 实测：fastboot.connect / fastboot.flash 等工具能正确渲染。
-
- * 刷机分区有 8 个工具（connect / info / partitions / flash / flash_sparse / boot / erase / activate-slot）。
- * 探针断言工具卡片列表包含 fastboot.connect 和 fastboot.info。
+ * Fastboot 分区的无头 Chrome 实测：八张卡片 + 三项高危操作真的要求手打确认词。
+ *
+ * 这个分区没有连接真机也能验，而最该验的恰恰是门槛：
+ * `flash` / `flash_sparse` / `erase` 是 risk:3，界面必须出现「确认」输入框，
+ * 未输入时执行按钮锁住，输入后解锁。三条只要缺一条，用户在浏览器里点两下
+ * 就能对一个可见的分区发出刷写意图 —— 这是这个仓库里代价最高的一次误操作。
+ *
+ * 另注：八张卡对所有设备都显示（分区的 `available()` 判据与 Fastboot 无关，
+ * 见 README 15.3 第 9 项），所以这里也不该断言「未连接就隐藏」。
  *
  * 用法：node scripts/probe-fastboot.mjs
  */
 
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { probePartition } from './lib/partition-probe.mjs';
 
-import { createProfile, teardown } from './lib/temp-profile.mjs';
+const WORD = '确认';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const VITE_PORT = 5199;
+await probePartition({
+  label: 'Fastboot',
+  module: 'fastboot',
+  port: 5220,
+  keyIds: [
+    'fastboot.connect',
+    'fastboot.info',
+    'fastboot.partitions',
+    'fastboot.flash',
+    'fastboot.flash_sparse',
+    'fastboot.boot',
+    'fastboot.erase',
+    'fastboot.activate-slot',
+  ],
 
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].filter(Boolean);
-const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
-if (!CHROME) { console.error('找不到 Chrome，请用 CHROME_PATH 指定'); process.exit(1); }
+  extra: async ({ evaluate, settle, check, expand }) => {
+    const count = await evaluate(`document.querySelectorAll('article.tool').length`);
+    check('八张卡一张不少', count === 8, `实际 ${count} 张`);
 
-const profile = createProfile();
-const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    /*
+     * 一次只开一张：通用分区是手风琴语义（`GenericModule` 只记一个 expanded id），
+     * 连点三张的结果是只剩最后一张开着 —— 前两张的确认框根本不在 DOM 里，
+     * 看上去像「门槛没接上」。探针要按界面的真实语义走，不能连点。
+     */
+    for (const id of ['fastboot.flash', 'fastboot.flash_sparse', 'fastboot.erase']) {
+      await expand(id);
+      const gate = await evaluate(`(() => {
+        const el = document.querySelector('article.tool[data-tool-id="${id}"]');
+        const btn = el?.querySelector('.tool__actions .btn--primary');
+        return { hasInput: Boolean(el?.querySelector('.confirm__input')), disabled: Boolean(btn?.disabled) };
+      })()`);
+      check(`${id} 要求确认词`, gate.hasInput === true, gate.hasInput ? '有输入框' : '缺输入框');
+      check(`${id} 未确认前锁住`, gate.disabled === true, gate.disabled ? 'disabled' : '可直接点');
+    }
 
-await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('vite 启动超时')), 30000);
-  const onData = (chunk) => { const text = chunk.toString(); if (text.includes('ready in') || text.includes('Local:')) { clearTimeout(timer); resolve(); } };
-  vite.stdout.on('data', onData);
-  vite.stderr.on('data', onData);
+    /* 输入正确确认词后必须解锁 —— 门槛锁死等于把功能删了 */
+    await expand('fastboot.flash');
+    await evaluate(`(() => {
+      const input = document.querySelector('article.tool[data-tool-id="fastboot.flash"] .confirm__input');
+      if (!input) return false;
+      input.value = ${JSON.stringify(WORD)};
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return true;
+    })()`);
+    await settle();
+    const unlocked = await evaluate(
+      `document.querySelector('article.tool[data-tool-id="fastboot.flash"] .tool__actions .btn--primary')?.disabled === false`,
+    );
+    check('输入确认词后按钮解锁', unlocked === true, unlocked ? '可通过' : '输入了仍然锁着');
+  },
 });
-await new Promise((r) => setTimeout(r, 800));
-
-const CHROME_ARGS = [`--remote-debugging-port=0`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check'];
-const chromeProcess = spawn(CHROME, CHROME_ARGS, { cwd: ROOT, stdio: 'pipe' });
-
-const wsUrl = await new Promise((resolve) => {
-  const onData = (chunk) => { const text = chunk.stderr.toString(); const match = text.match(/DevTools listening on (ws:\/\/.*)/); if (match) { clearTimeout(timer); resolve(match[1]); } };
-  const timer = setTimeout(() => { chromeProcess.kill(); reject(new Error('Chrome 启动超时')); }, 30000);
-  chromeProcess.stderr.on('data', onData);
-});
-
-const { default: CDP } = await import('@webdevtools/protocol');
-const { BrowserConnection } = await import('puppeteer-core');
-
-const browser = await CDP.connect({ target: wsUrl });
-const page = await browser.newPage();
-
-try {
-  await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: 'networkidle0', timeout: 15000 });
-  await new Promise((r) => setTimeout(r, 1000));
-
-  const toolCards = await page.$$('div.tool-card, [class*="tool-card"]');
-  if (toolCards.length === 0) { console.error('未找到任何工具卡片'); process.exit(1); }
-
-  const moduleTitle = await page.$('h2:has-text("Fastboot 刷机"), [class*="module-title"]:has-text("刷机")');
-  if (!moduleTitle) { console.error('未找到刷机分区标题'); process.exit(1); }
-
-  console.log(`✓ 刷机分区探针通过：找到 ${toolCards.length} 个工具卡片`);
-} catch (err) { console.error(`✗ 刷机分区探针失败：${err.message}`); process.exit(1); }
-finally { await browser.close(); chromeProcess.kill(); vite.kill(); teardown(profile); }

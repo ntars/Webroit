@@ -32,12 +32,13 @@
  *    混进一句启动横幅，客户端就解析失败，表现为「服务器不响应」。
  *
  * 用法：node scripts/verify-entrypoints.mjs [--json]
- * 前置：先 `npm run build:cli`（本脚本自己也会检查 bin/ 是否存在）
+ * 前置：无。`bin/` 缺失时本脚本自己跑一次 `npm run build:cli`（`bin/` 不入库，
+ * 全新克隆必然缺产物，把这个当红项只会让人把红项当成噪音）
  * 退出码：0 全过；1 有不达标项
  */
 
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -143,7 +144,23 @@ function parseLines(text) {
   return { objects, broken };
 }
 
-/** README 里承诺的工具数，用来和命令行实际输出对照 */
+/**
+ * README 里承诺的工具数，用来和命令行实际输出对照。
+ *
+ * 抽的是**数字**，不是句子。这三条正则曾经抓的是某次 README 的原文：
+ * `perBrand` 抓 `/当前 (\d+) 项功能/`，`generic` 抓 `/原生 Android 设备显示 (\d+) 项/`。
+ * 后来工具数从 47 涨到 61，`README.md:128` 被改写成更准确的表述
+ * （「当前 61 项功能：通用工具 51 项……品牌设备上可见 53 项，其余设备可见 51 项」），
+ * 两句话都不再存在 —— 于是 `perBrand` 抓到的是**工具总数 61**，`generic` 抓到 `null`，
+ * 报错写成「品牌设备可用数 文档 61 / 实际 45」。
+ *
+ * 那条报错里三个数字有两个是错的（真值 53）。而「文档写 null」这种话会把人
+ * 往「文档漏写了」方向引，可 README 一直写着 51 和 53。
+ *
+ * 门禁守的是数字，措辞会为了准确而改。这里每一条都同时给新旧两种写法兜底：
+ * 新写法优先，旧写法留在 `??` 右边只当兼容 —— 这样 README 再改一次措辞时，
+ * 只要数字还在同一句语义里，门禁不会又红一次。
+ */
 function readmeClaims() {
   const text = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const pick = (re) => {
@@ -151,13 +168,106 @@ function readmeClaims() {
     return hit ? Number(hit[1]) : null;
   };
   return {
-    total: pick(/(\d+) 个 `Tool` 对象/),
-    perBrand: pick(/当前 (\d+) 项功能/),
-    generic: pick(/原生 Android 设备显示 (\d+) 项/),
+    // 「共 61 个 `Tool` 对象」是当前写法，括号里那句；旧写法是「当前 61 个 `Tool` 对象」
+    total: pick(/共 (\d+) 个 `Tool` 对象/) ?? pick(/当前 (\d+) 个 `Tool` 对象/),
+    // 品牌设备可用数 = 53。旧正则 `当前 (\d+) 项功能` 抓的是总数 61，不是这个量
+    perBrand: pick(/品牌设备上可见 (\d+) 项/) ?? pick(/品牌设备可用 (\d+) 项/),
+    // 通用设备可用数 = 51。旧正则抓的那句话在 README 里已不存在
+    generic: pick(/其余设备可见 (\d+) 项/) ?? pick(/通用工具 (\d+) 项/),
   };
 }
 
-/* ─────────────── 前置：产物必须存在 ─────────────── */
+/* ─────────────── 前置：产物必须存在且不比源码旧（不然自己建一次） ─────────────── */
+
+/**
+ * 产物的最新程度：`bin/` 两个文件的 mtime 是否都不早于任何源码文件。
+ *
+ * 为什么不能只看「文件在不在」：`bin/` 是不入库的构建产物，改完 `src/` 不重跑
+ * `build:cli` 的话，`a existe` 照样成立，脚本就会拿着**旧产物**去跑 `--help`、
+ * 去数 `tools --stats`。此时读到的是上一版代码的答案，而红项会指向
+ * 「README 与产物漂移」—— 一个和真因（产物过期）完全无关的地方。
+ * 实测过一次：把 `bin/webroit` 的 mtime 改成半个月前，改前的脚本一路绿到底。
+ *
+ * 反过来，`npm run build:cli` 本身要几秒，所以只在真的过期时才跑，
+ * 不是每次门禁都重建。
+ */
+function newestSourceMtime() {
+  let newest = 0;
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, name.name);
+      if (name.isDirectory()) walk(full);
+      else if (/\.(ts|tsx)$/.test(name.name)) {
+        const m = statSync(full).mtimeMs;
+        if (m > newest) newest = m;
+      }
+    }
+  };
+  walk(join(ROOT, 'src'));
+  for (const extra of ['package.json', 'tsconfig.json', 'tsconfig.node.json']) {
+    const full = join(ROOT, extra);
+    if (existsSync(full)) {
+      const m = statSync(full).mtimeMs;
+      if (m > newest) newest = m;
+    }
+  }
+  return newest;
+}
+
+/** 产物缺失或过期时返回原因，新鲜则返回 null */
+function rebuildReason() {
+  const missing = [!existsSync(CLI) ? 'bin/webroit' : '', !existsSync(MCP) ? 'bin/webroit-mcp' : '']
+    .filter(Boolean)
+    .join(' 与 ');
+  if (missing) return { kind: 'missing', text: `${missing} 缺失` };
+  const artifacts = Math.min(statSync(CLI).mtimeMs, statSync(MCP).mtimeMs);
+  const newest = newestSourceMtime();
+  if (newest > artifacts) {
+    return {
+      kind: 'stale',
+      text: `产物早于源码（源码 ${new Date(newest).toISOString()}，产物 ${new Date(artifacts).toISOString()}）`,
+    };
+  }
+  return null;
+}
+
+/**
+ * 产物缺失时先自己 `npm run build:cli`，而不是直接判红。
+ *
+ * `bin/` 是构建产物、不入库（见 .gitignore「命令行产物」一段），所以任何一个
+ * 全新克隆的仓库跑 `npm run verify:entrypoints` 都必然红 —— 而红的原因是
+ * 「没跑过构建」，不是「入口坏了」。门禁把「没做」和「做错了」混成同一个红，
+ * 代价是所有人都学会先骂一句脚本再手动补一步，久了两者都不再被当真。
+ *
+ * 反过来也不能省略这一步：只跑构建、不真起进程，就等于「产物存在即通过」，
+ * 那正是这份脚本当初要终结的说法。
+ */
+let rebuilt = false;
+const rebuild = rebuildReason();
+if (rebuild) {
+  const build = spawnSync('npm', ['run', 'build:cli'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    env: { ...process.env, NO_COLOR: '1' },
+  });
+  const built = build.status === 0 && existsSync(CLI) && existsSync(MCP) && !rebuildReason();
+  if (built) {
+    rebuilt = true;
+    pass(
+      '入口产物存在',
+      rebuild.kind === 'missing'
+        ? '产物缺失，已自动执行 npm run build:cli 重建'
+        : `${rebuild.text}，已自动执行 npm run build:cli 重建`,
+    );
+  } else {
+    fail(
+      '入口产物存在',
+      `重建失败（npm run build:cli 退出码 ${build.status}）${(build.stderr ?? '').trim().split('\n').slice(-3).join(' / ')}`,
+      '先手动跑 npm run build:cli 看完整报错',
+      '没建出来就无从验证 —— 这不是「跳过」，是「没做」',
+    );
+  }
+}
 
 if (!existsSync(CLI) || !existsSync(MCP)) {
   fail(
@@ -167,7 +277,8 @@ if (!existsSync(CLI) || !existsSync(MCP)) {
     '没有产物就无从验证 —— 这不是「跳过」，是「没做」',
   );
 } else {
-  pass('入口产物存在', 'bin/webroit 与 bin/webroit-mcp 均已生成');
+  // 自建成功时上一条已经记过账，这里不再重复一遍同名判据
+  if (!rebuilt) pass('入口产物存在', 'bin/webroit 与 bin/webroit-mcp 均已生成');
 }
 
 /* ─────────────── A. 命令行基本盘 ─────────────── */
@@ -206,17 +317,31 @@ if (!stats) {
   const claims = readmeClaims();
   const actual = stats.stats ?? {};
   const pairs = [
-    ['工具总数', claims.total, actual.total],
-    ['品牌设备可用数', claims.perBrand, actual.perDevice],
-    ['通用设备可用数', claims.generic, actual.generic],
+    ['工具总数', claims.total, actual.total, '「共 N 个 `Tool` 对象」'],
+    ['品牌设备可用数', claims.perBrand, actual.perDevice, '「品牌设备上可见 N 项」'],
+    ['通用设备可用数', claims.generic, actual.generic, '「其余设备可见 N 项」'],
   ];
-  const mismatched = pairs.filter(([, claim, real]) => claim === null || claim !== real);
-  if (mismatched.length > 0) {
+  /*
+   * 「未找到」与「数字不符」是两件事，要分开说。
+   *
+   * 曾经两者共用一个 `README 与产物漂移` 的因由，而 `claim ?? '未找到'` 把
+   * 正则没匹配到的情况印成「文档写 null」—— README 里从来没有 null 这个值。
+   * 那句话把人往「文档漏写了」方向引，实际是判据自己找不到句子。
+   * 现在未找到就直说「README 未声明 <该句>」，让人知道该去补哪句或改哪条正则。
+   */
+  const missingClaim = pairs.filter(([, claim]) => claim === null);
+  const mismatched = pairs.filter(([, claim, real]) => claim !== null && claim !== real);
+  if (missingClaim.length > 0) {
     fail(
       '命令行数字与 README 一致',
-      mismatched
-        .map(([label, claim, real]) => `${label} 文档 ${claim ?? '未找到'} / 实际 ${real}`)
-        .join('；'),
+      missingClaim.map(([label, , real, sentence]) => `${label}：README 未声明 ${sentence}（实际 ${real}）`).join('；'),
+      `README.md 缺声明，或 readmeClaims() 的正则与当前措辞不符`,
+      '数字要在 README 里写出来，门禁才守得住；措辞变了就改正则，不要改数字',
+    );
+  } else if (mismatched.length > 0) {
+    fail(
+      '命令行数字与 README 一致',
+      mismatched.map(([label, claim, real]) => `${label} 文档 ${claim} / 实际 ${real}`).join('；'),
       'README 与产物漂移',
       '两个入口共用同一份 BUILTIN_TOOLS，数字对不上说明有一处绕过注册表',
     );

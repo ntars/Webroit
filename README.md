@@ -37,7 +37,7 @@
 | 形态 | 浏览器单页应用（PWA，可安装、可离线打开） |
 | 许可 | Apache-2.0 / MIT（「Webroit」名称与界面归星玖工作室 Ntarstudio） |
 | 后端 | 无。静态托管，零服务端 |
-| 代码规模 | 133 个源文件、26,950 行（含 CSS 与测试） |
+| 代码规模 | 135 个源文件、27,247 行（含 CSS 与测试） |
 | 产物规模 | 547 KB / 13 个文件，首屏 gzip 约 80.4 KB |
 | 依赖 | 25 个组件，全部 MIT / ISC / BSD / Apache-2.0 |
 
@@ -697,20 +697,20 @@ npm run dev
 ```bash
 npm run typecheck  # 浏览器侧与 Node 侧各跑一次 tsc
 npm run lint       # ESLint 9 扁平配置，含 no-explicit-any
-npm test           # 共 23 个文件、372 个用例，vitest 单元测试，纯函数层，无需浏览器与真机（可运行）
+npm test           # 共 25 个文件、392 个用例，vitest 单元测试，纯函数层，无需浏览器与真机（可运行）
 npm run build      # tsc --noEmit → vite build → 注入 Service Worker
 npm run preview    # 本地预览构建产物
 ```
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 23 个文件、372 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 25 个文件、392 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/tools/catalog`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`、`/core/session/device-session`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下十三个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 61 / 51 / 53 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-三十三份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「61 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+三十四份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「61 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「连不连得上真机、连不上时判成「待真机」而不是「通过」」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 这些脚本一律用当前 Node 解释器启动 Vite 与 Vitest，而不是直接执行 `node_modules/.bin/*` 的 shebang；机器上装了多个 Node 时，后者可能选中一个与原生依赖签名不兼容的版本，让校验在测试还没开始时就崩掉。起无头 Chrome 的脚本还会带 `--no-sandbox --disable-gpu`：CI 的 Linux 与部分本机环境不需要也不允许浏览器再建一层子进程沙箱，校验只读取页面与 DevTools 协议，关掉这层不影响判据。
 
@@ -832,10 +832,10 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 触发 | 推送 `main` 分支，或在 Actions 页面手动触发 |
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
-| 步骤 | 检出 → Node 22 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **二十二项校验**（33 份脚本中已接线的部分） → 上传 → 发布 |
-| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle`，其中 22 份已接入 CI，全部在 `build` 之后运行；余下 11 份（`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`）因依赖未登记而跑不起来，见 15.3 第 7 项 |
+| 步骤 | 检出 → Node 22 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **三十四项校验**（34 份脚本全部接线） → 上传 → 发布 |
+| 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` / `verify:hardware`，**34 份全部接入 CI**，每一个都在 `build` 之后运行。其中 11 份是分区探针（`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`，合计 112 项判据）：它们起真实浏览器逐分区核对「注册表里的工具是否真的渲染成卡片、能不能展开、risk:3 的操作是否要求手打「确认」」，连接段共用 `scripts/lib/partition-probe.mjs`。这十一份曾自 `30b90fe` 起从未跑通过，见 15.3 第 7 项 |
 
-这 33 份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+这 34 份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1010,6 +1010,10 @@ interface DeviceCapabilities {
   canUseMonkey: boolean;
   canUseSync: boolean;
 
+  // 不是探针：fastboot 是另一种 USB 模式，adb 会话里问不到它。
+  // 取值是代理判据（设备暴露了 bootloader 属性），不确定性写在字段注释里
+  canUseFastboot: boolean;
+
   vendorNote: string | null;     // 已知 ROM 的额外开关提示
 }
 ```
@@ -1051,37 +1055,28 @@ interface DeviceCapabilities {
 ```text
 Webroit/
 ├── index.html                      # 应用入口 HTML，含 PWA 元信息与 noscript 提示
+├── dev-preview.html                # 无设备时的界面预览入口
 ├── package.json                    # 依赖与脚本；build 串起 tsc → vite → SW 注入
-├── package-lock.json               # 锁定依赖版本，CI 与本地构建一致
 ├── tsconfig.json                   # strict 模式，@/* 路径别名
 ├── vite.config.ts                  # base 为相对路径，适配子目录部署
-├── dev-preview.html                # 无设备时的界面预览入口
-├── .github/workflows/deploy.yml    # 推送 main 自动构建并发布 Pages
+├── .github/workflows/deploy.yml    # 推送 main 自动构建并发布 Pages（46 步）
+├── bin/                            # build:cli 产物，不入库（webroit / webroit-mcp）
 ├── public/                         # 直接复制进 dist，不经打包
-│   ├── favicon.svg
 │   ├── manifest.webmanifest        # PWA 清单：独立窗口、快捷方式、图标
 │   ├── sw.js                       # Service Worker 源码，构建期注入版本与预缓存列表
 │   └── icons/                      # 192 / 512 / maskable / apple-touch
-├── scripts/
-│   ├── build-sw.mjs                # 按产物指纹改写 dist/sw.js
+├── scripts/                        # 34 份校验脚本 + 3 份构建脚本（见 7.3）
+│   ├── build-sw.mjs                # 按产物指纹改写 dist/sw.js，产出 dist/version.json
 │   ├── build-cli.mjs               # 打 bin/ 两个入口，并重新生成 Skill 参数文档
-│   ├── verify-docs.mjs             # README 数字 vs 仓库现状
-│   ├── verify-layout.mjs           # 八档视口的溢出 / 触控 / 导航压扁
-│   ├── verify-theme.mjs            # 配色纯度与 80 对色对比度
-│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十五段）
-│   ├── verify-offline.mjs          # 真断网重开
-│   ├── verify-entrypoints.mjs      # 命令行与 MCP：真起进程，含两种断流
-│   ├── probe-confirm.mjs           # 确认弹层的链路与视口高度
-│   ├── probe-batch-report.mjs      # 批量播报与行级标记
-│   ├── probe-cancel.mjs            # 两种停法：拔线与点中止
-│   ├── probe-focus.mjs             # 弹层焦点陷阱
-│   ├── probe-audit.mjs             # 操作记录页
-│   ├── probe-term-cancel.mjs       # 终端卡住时能不能停手
-│   ├── probe-term-session.mjs      # 终端会话跨分区存活
-│   ├── probe-marks-persist.mjs     # 批量标记跨分区存活
-│   ├── probe-route.mjs             # 分区路由：地址栏 / 前进后退 / 深链 / 坏地址
 │   ├── gen-skill-docs.mjs          # 由工具目录生成 Skill 参数表
-│   └── lib/contrast.mjs            # 对比度计算与色对矩阵（被 verify-theme 引用）
+│   ├── lib/                        # 脚本间共享的实现（不计入 34 份）
+│   │   ├── contrast.mjs            # 对比度计算与色对矩阵（verify-theme 引用）
+│   │   └── partition-probe.mjs     # 11 份分区探针的 CDP 连接段：起 vite + Chrome、断言、收尾
+│   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十五段）
+│   ├── verify-*.mjs                # 其余 11 份门禁：文档数字、多端布局、配色、离线、
+│   │                               #   入口、拆包预算、CI 接线、临时目录…
+│   └── probe-*.mjs                 # 21 份浏览器探针：确认弹层、批量标记、停止、焦点陷阱、
+│                                   #   终端、路由、主题按钮、卸载、11 个分区…
 ├── src/
 │   ├── main.tsx                    # 入口：主题 → 注册工具 → 绑定服务 → 注册 PWA → 挂载
 │   ├── dev-preview.tsx             # 预览用 mock 服务实现
@@ -1090,52 +1085,52 @@ Webroit/
 │   │   ├── session/device-session.ts  # 能力探测、品牌判定、会话生命周期
 │   │   ├── shell.ts                # 命令执行：超时、并发读流、输出频道、命令环形缓冲
 │   │   ├── snapshot.ts             # 设置快照存储，单调序号保证逆序正确
+│   │   ├── snapshot-indexeddb.ts   # 快照的 IndexedDB 落盘
 │   │   ├── audit.ts                # 操作记录，IndexedDB 独立库避免版本冲突
 │   │   ├── storage.ts              # 偏好持久化，非法值一律回落默认
+│   │   ├── diagnostics.ts          # 诊断信息采集
+│   │   ├── error-copy.ts           # 异常 → 「原因 + 下一步」的文案表
+│   │   ├── preview.ts              # 预览画像：未连接时可用性的判据来源
 │   │   ├── pwa.ts                  # Service Worker 注册、更新提示、安装引导
 │   │   └── utils.ts                # 转义、格式化、字节单位等纯函数
-│   ├── services/                   # 领域服务，一个分区一个文件
-│   │   ├── index.ts                # Services 聚合对象与构造
-│   │   ├── device.service.ts
-│   │   ├── app.service.ts
-│   │   ├── display.service.ts
-│   │   ├── file.service.ts
-│   │   ├── system.service.ts
-│   │   ├── battery.service.ts
-│   │   ├── vendor.service.ts
-│   │   └── rollback.service.ts     # 按逆序回放快照
+│   ├── services/                   # 领域服务，一个分区一个文件（index.ts 聚合）
 │   ├── tools/
-│   │   ├── registry.ts             # Tool 类型、注册表、按能力过滤
-│   │   ├── builtin.ts              # 聚合入口：七个分区按顺序拼成 BUILTIN_TOOLS
+│   │   ├── registry.ts             # Tool 类型、注册表、按能力与品牌过滤
+│   │   ├── builtin.ts              # 聚合入口：13 个分区按顺序拼成 BUILTIN_TOOLS（61 项）
+│   │   ├── catalog.ts              # 目录口径：total / generic / perDevice / vendors
 │   │   ├── host.ts                 # 宿主注入：服务解析器与产物交付口
 │   │   ├── input.ts                # 入参收敛：str / num / bool / packageList
 │   │   └── defs/                   # 各分区工具定义，一个分区一个文件
-│   │       ├── device.ts           # 设备总览（重启）
-│   │       ├── apps.ts             # 应用管理（6 项）
-│   │       ├── display.ts          # 显示与输入（4 项）
-│   │       ├── files.ts            # 文件传输（4 项）
-│   │       ├── system.ts           # 系统调校（7 项）
-│   │       ├── battery.ts          # 电池管理（2 项）
-│   │       └── vendor.ts           # 品牌专区（5 品牌 × 2 项，模板生成）
+│   │       ├── device.ts           # 设备总览（3 项：信息 / 重启 / 序列号）
+│   │       ├── apps.ts             # 应用管理（7 项）
+│   │       ├── display.ts          # 显示与输入（5 项）
+│   │       ├── files.ts            # 文件（4 项）
+│   │       ├── system.ts           # 系统（7 项）
+│   │       ├── battery.ts          # 电池（2 项）
+│   │       ├── diagnostics.ts      # 诊断（3 项）
+│   │       ├── monitor.ts          # 监控（2 项）
+│   │       ├── network.ts          # 网络（6 项）
+│   │       ├── vendor.ts           # 品牌专区（5 品牌 × 2 项，模板生成）
+│   │       ├── fastboot.ts         # Fastboot 分区（8 项）
+│   │       ├── terminal.ts         # 终端（2 项，viewOnly）
+│   │       └── audit.ts            # 操作记录（2 项，viewOnly）
 │   ├── node/                       # 命令行与 MCP Server，走本机 adb 而非 WebUSB
 │   │   ├── cli.ts                  # webroit 命令入口，参数解析与人类可读输出
 │   │   ├── runtime.ts              # 工具执行运行时：参数收敛、风险门控、产物落盘
 │   │   ├── adb-driver.ts           # 本机 adb 的 Driver 实现
-│   │   ├── errors.ts               # 用法错误类型
 │   │   ├── stdio.ts                # stdout/stderr 写守卫：EPIPE 只记标志，不抛不崩
 │   │   ├── mcp.ts                  # MCP Server 启动与退出（stdio JSON-RPC）
-│   │   └── mcp/                    # MCP 的四个职能层
-│   │       ├── protocol.ts         # 协议常量、消息收发（经写守卫）、结果包装
-│   │       ├── schema.ts           # 工具名映射与 JSON Schema 生成
-│   │       ├── session.ts          # 设备会话缓存：懒连接 + 失败重连
-│   │       └── handle.ts           # 方法分发与 tools/call 实现
+│   │   └── mcp/                    # protocol / schema / session / handle 四层
 │   └── ui/
 │       ├── App.tsx                 # 外壳：侧边栏 + 主区域 + 终端；应急路由分流
 │       ├── routing/                # 页面归属判定与应急页退出（URL 语义唯一真源）
-│       ├── state/                  # signal、全局动作、连接链路、传输进度降频
+│       ├── state/                  # signal、全局动作、连接链路、确认门控、批量标记
+│       ├── hooks/                  # 连接、按设备加载、焦点陷阱、滚动提示、未保存守卫
 │       ├── components/             # ToolCard、Terminal、ErrorBoundary、PwaPrompt、ProgressStrip 等
 │       ├── views/                  # 各分区页面
-│       └── theme/                  # 设计令牌与四份样式表
+│       └── theme/                  # 设计令牌与五份样式表
+├── docs/                           # 设计期文档 13 份 + 真机核对记录 + 索引（读法见 docs/README.md）
+├── skill/webroit/                  # 给外部 agent 的 Skill 包：SKILL.md + 工具参数表（脚本生成）
 ├── NOTICE                          # 第三方组件披露
 ├── LICENSE                         # Apache-2.0 全文（GitHub 据此识别仓库许可）
 ├── LICENSE-MIT                     # MIT 全文
@@ -1184,18 +1179,18 @@ Webroit/
 
 | 项 | gzip | 占首屏 |
 |---|---|---|
-| 首屏包（`src/main.tsx` 整份） | 69.88 KB | 100% |
-| `defs/` 合计占首屏 gzip | 9.48 KB | **约 13.56%** |
-| ├ 其中可延后（只把 50 处 `run()` 执行体换成空函数） | 3.53 KB | **约 5.05%** |
-| └ 摘不掉的元数据（`id` / `params` / `available` / `module`） | 5.95 KB | 约 8.51% |
+| 首屏包（`src/main.tsx` 整份） | 69.79 KB | 100% |
+| `defs/` 合计占首屏 gzip | 10.00 KB | **约 14.32%** |
+| ├ 其中可延后（只把 53 处 `run()` 执行体换成空函数） | 3.54 KB | **约 5.07%** |
+| └ 摘不掉的元数据（`id` / `params` / `available` / `module`） | 6.46 KB | 约 9.26% |
 
-逐份边际贡献（单独摘除、其余保留，12 份合计 9.00 KB）：`apps` 2.00% / `display` 1.97% / `system` 1.83% / `fastboot` 1.34% / `network` 1.32% / `files` 1.05% / `diagnostics` 0.81% / `battery` 0.69% / `vendor` 0.65% / `terminal` 0.61% / `audit` 0.32% / `monitor` 0.29%。
+逐份边际贡献（单独摘除、其余保留，13 份合计 9.29 KB）：`apps` 2.00% / `display` 1.95% / `system` 1.82% / `network` 1.32% / `fastboot` 1.32% / `files` 1.03% / `diagnostics` 0.82% / `battery` 0.69% / `vendor` 0.67% / `terminal` 0.61% / `device` 0.48% / `audit` 0.31% / `monitor` 0.29%。
 
 结论与依据：
 
-1. **能延后的只有 3.53 KB，占首屏 5.05%**，远低于脚本里写死的 10% 门槛。省下这三个多 KB 要换每个工具的加载态与失败路径，不划算。
-2. **剩下 8.51% 摘不掉**。侧边栏分类靠 `module`、表单靠 `params` 生成、置灰与否靠 `available()` —— 这些在渲染列表那一刻就要用，拆进懒加载块等于把首屏推到点击之后。真正能延后的只有 `run()`，而它只占三分之一。
-3. **首屏 gzip 69.9 KB，占 400 KB 预算的 17.5%**，余量充足。这项收益低，记录在案即可。
+1. **能延后的只有 3.54 KB，占首屏 5.07%**，远低于脚本里写死的 10% 门槛。省下这三个多 KB 要换每个工具的加载态与失败路径，不划算。
+2. **剩下 9.26% 摘不掉**。侧边栏分类靠 `module`、表单靠 `params` 生成、置灰与否靠 `available()` —— 这些在渲染列表那一刻就要用，拆进懒加载块等于把首屏推到点击之后。真正能延后的只有 `run()`，而它只占三分之一。
+3. **首屏 gzip 69.8 KB，占 400 KB 预算的 17.4%**，余量充足。这项收益低，记录在案即可。
 
 门槛不是拍脑袋：≥ 10% 才值得拆。脚本的价值不在今天给出绿灯，而在于有人给工具执行体加了大段逻辑之后，这个结论会自动失效并打红，而不是静静躺在文档里骗人。
 
@@ -1401,9 +1396,17 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | 3 | GPU 负载读数不可靠 | 各厂商 sysfs 节点不同 | 不可读时标注而非显示 0 |
 | 4 | Service Worker 更新需手动刷新 | 用户可能长时间停留在旧版本 | 顶部横条提示，不自动刷新以免打断操作 |
 | 5 | 端到端测试缺席 | 真实 USB 握手与多机型行为无法在 CI 里回归 | 纯函数层单元测试已接入 CI，端到端待补，见路线图 |
-| 6 | `catalogStats()` 的「通用数」口径偏小 | `webroit tools --stats` 报**通用 43 / 每台 45**，界面实际是**通用 51 / 每台 53**；差 8 项即 Fastboot 分区的工具 | 已知，未修。根因是它按 `entry.vendor` 判品牌专属，而 `fastboot.ts` 里 8 个工具为标明「小米机型可用」带了 `vendor: 'xiaomi'`；但可见性判定走的是 `visibleTools()`，只在 `module === 'vendor'` 时按品牌过滤，故这 8 项对所有设备都显示。README 与 `builtin.test.ts` 一律以界面的 51 / 53 为准 |
-| 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | 已知，未修（本轮由 `verify:ci` 首次拦下）。它们 `import('@webdevtools/protocol')` 取 CDP、`import('puppeteer-core')` 取 `BrowserConnection`，而这两个包**从未出现在 `package.json` 里**，因此自 `30b90fe` 加入仓库那天起就没跑通过一次：`ERR_MODULE_NOT_FOUND`。它们由 23 份可运行脚本里的 `probe-focus.mjs` 复制骨架而来，后者用 Node 22 自带的全局 `WebSocket` 直写 CDP，不依赖这两个包 —— 复制时保留了旧 import 却没保留旧实现。修法是照 `probe-focus` 重写连接段，再逐份接进 CI |
-| 8 | `verify:entrypoints` 抽 README 数字的两条正则过期 | `npm run verify:entrypoints` 报「品牌设备可用数 文档 61 / 实际 45；通用设备可用数 文档 未找到 / 实际 43」，**一条报错里三个数字有两个是错的**（真值 53 对 45） | 已知，未修。`scripts/verify-entrypoints.mjs:147-158` 的 `readmeClaims()` 里 `perBrand` 抓 `/当前 (\d+) 项功能/` 抓到的是**工具总数 61**，`generic` 抓 `/原生 Android 设备显示 (\d+) 项/` 那句 README 里已经没有了得 `null`。与 `verify-docs.mjs` 修之前是同一个病（`R-WEB-08`：门禁守数字不守措辞），`561aff0` 只治了 docs 那一半。修法是把两条正则换成 `/品牌设备上可见 (\d+) 项/` 与 `/其余设备可见 (\d+) 项/`，**不要改 README 去迎合旧正则** |
+| 6 | `catalogStats()` 的「通用数」口径偏小 | `webroit tools --stats` 报**通用 43 / 每台 45**，界面实际是**通用 51 / 每台 53**；差 8 项即 Fastboot 分区的工具 | **已修**（`T-FIX-01`）。根因是它按 `entry.vendor` 判品牌专属，而 `fastboot.ts` 里 8 个工具为标明「小米机型可用」带了 `vendor: 'xiaomi'`；可见性判定走的是 `visibleTools()`，只在 `module === 'vendor'` 时按品牌过滤，故这 8 项对所有设备都显示。现在 `catalogStats()` 改按 `module === 'vendor'` 计数，`toCatalog()` 也只在 `vendor` 分区读该字段，八项工具的 `vendor: 'xiaomi'` 已删；`webroit tools --stats` 报 61 / 51 / 53，与界面一致，并由 `src/tools/catalog.test.ts` 的 11 个用例对拍两条算路 |
+| 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | **已修**（`T-FIX-02`）。根因同前：两份从未登记过的 import，自 `30b90fe` 起一次没跑通 —— 1033 行判据躺了十几个提交，看着像是有保障。修法：连接段收进 `scripts/lib/partition-probe.mjs`（Node 22 全局 `WebSocket` 直写 CDP：`Target.createTarget` → `attachToTarget{flatten:true}` → `Page.navigate`；`settle()` 两帧 rAF + 500 ms 兜底；`expand(id)` 幂等展开），十一份各自只留本分区的断言。顺带修掉三处「写错了但看不出来」：地址从 `?module=x` 改为 `#/x`（`moduleOf()` 只认 hash，旧地址会静静停在默认分区，缺卡片的失败长得和功能坏掉一模一样）、卡片锚点从标题改成 `data-tool-id`（改文案不再静默失配）、连点展开改为幂等（通用分区是手风琴，连点三张只剩最后一张开着，前两张的确认框根本不在 DOM 里）。实测：11 份全绿 112 项（fastboot 15 项含三项 risk:3 的确认词门槛与解锁）；`verify:ci` 从「22 份」变「33 份全部有对应步骤」（补上 `verify:hardware` 后是 34 份）；`deploy.yml` 步骤 34 → 46 |
+| 8 | `verify:entrypoints` 抽 README 数字的两条正则过期 | `npm run verify:entrypoints` 报「品牌设备可用数 文档 61 / 实际 45；通用设备可用数 文档 未找到 / 实际 43」，**一条报错里三个数字有两个是错的**（真值 53 对 45） | **已修**（`T-FIX-04b`）。`scripts/verify-entrypoints.mjs` 的 `readmeClaims()` 里 `perBrand` 曾抓 `/当前 (\d+) 项功能/`，匹配到的是**工具总数 61**；`generic` 抓 `/原生 Android 设备显示 (\d+) 项/`，那句 README 里已经没有了，得 `null`。与 `verify-docs.mjs` 修之前是同一个病（`R-WEB-08`：门禁守数字不守措辞），`561aff0` 只治了 docs 那一半。现在三条正则都换成当前措辞（`/共 (\d+) 个 `Tool` 对象/`、`/品牌设备上可见 (\d+) 项/`、`/其余设备可见 (\d+) 项/`）并保留旧写法作兼容；「未找到」与「数字不符」也拆成两种报错，不再把正则失配印成「文档写 null」 |
+| 9 | Fastboot 八项工具的可用性判据是 `canUseWmSize` | 判据（分辨率探针）与 Fastboot 无关：真机上 `wm size` 被拒时八项工具会集体消失，预览画像里它恒为真，于是又全部出现 | **已修**（`T-FIX-05`）。`DeviceCapabilities` 新增 `canUseFastboot`，值取自设备暴露的 bootloader 属性（`ro.boot.bootloader`，退化到 `ro.bootloader`），八项工具改为 `available: (caps) => caps.canUseFastboot`；`probeCapabilities()` 不再借分辨率探针，也不再多跑一条必然失败的 `fastboot getvar`。为什么是代理判据：fastboot 是另一种 USB 模式，adb 会话里连不上，能证明「有 bootloader」不证明「现在能进」。真判据是「已建立 fastboot 会话」，属会话状态，会话层新增字段后换成就行 —— 实机核对项记在 [docs/真机核对记录.md](docs/真机核对记录.md) 第 3 项（`T-FIX-05b`） |
+| 10 | 仓库根下留着一份未接入的原型 `webroit/` | 5 个文件 219 行，CommonJS `require` 的搜索组件 demo，与 `src/` 无任何引用关系；新人打开仓库会以为那是第二个应用 | **已删**（`T-ARCH-01`）。`git rm -r webroit` 后 `git ls-files` 207 → 202。删前确认三件事：不在 `tsconfig.json` 的 `include` 里（只含 `src/**`）、全仓 `grep webroit/src` 零命中、`docs/` 里的 `webroit/` 指的是 `skill/` 下的 Skill 包（同名不同物） |
+| 11 | 仓库根下留着一个空目录 `env/` | 只有 `env/src` 两层空目录，0 个文件，是早期尝试 Python venv 的残迹；`git` 不跟踪空目录，所以它只出现在本地工作树里 | **已删**（`T-ARCH-02`）。`find env -type f` 为 0，`rmdir env/src env`。这类残留不会让任何校验变红，也因此永远没人清理 —— 判据能守的是内容，守不了「不存在的空目录」 |
+| 12 | `verify:entrypoints` 在全新克隆上必然红 | `bin/` 按 `.gitignore` 不入库，脚本却在产物缺失时直接判「入口产物缺失，先跑 build:cli」。于是每个新克隆第一次跑门禁都遇到一条与代码无关的红，"没做" 和 "做错了" 混成同一个红 | **已修**（`T-GATE-01`）。判据从「文件在不在」扩到「在且不比源码旧」：`rebuildReason()` 先比 `bin/` 两个产物的 mtime 与 `src/` 下 `.ts`/`.tsx`、`package.json`、`tsconfig*.json` 的最新 mtime，缺失或过期都自己 `spawnSync('npm', ['run', 'build:cli'])` 重建，成功记一条「产物缺失/早于源码，已自动重建」，失败才判红并附退出码与最后三行 stderr；重建后 `rebuildReason()` 必须回到 `null`，否则仍判红。为什么不能只看存在：过期产物照样能跑 `--help`、照样能读 `tools --stats`，读到的却是上一版代码的答案，红项会打在「README 与产物漂移」这个与真因无关的地方。实测：把 `bin/webroit` 的 mtime 改成 2026-11-20 再跑，脚本自行重建，mtime 刷新到当天，22 项 22 通过 |
+| 13 | `verify:split-budget` 的分区清单漏了 `defs/device.ts` | 正则只认 `import { 单个名字 } from '@/tools/defs/x'` 这一种形态，而 `builtin.ts` 写的是相对路径 + 两个名字（`import { deviceTools, deviceInfoTools } from './defs/device'`），于是 13 个分区文件只解析出 12 个，A/B/C 三段量的都是「除设备总览之外」的体积 | **已修**（`T-GATE-01`）。正则改为同时认 `@/tools/defs/` 与 `./defs/`、并按逗号切出全部名字，stub 时把一个文件的多个导出全部置空（否则「摘掉这一份」仍留着另一半）。修后 13 份、53 处 `run()`、`defs/` 占首屏 14.32%（原文档写 13.56%），README 12.3 整节数字随之重算 |
+| 14 | `docs/` 13 份设计期文档没有一份标注可信度 | 读者无从判断哪份还能信：`docs/02-技术方案.md` 写「34 个工具」，实际 61；`docs/06-实机验证清单.md` 写 34/35 个；`docs/07-GitHub推送指引.md` 的仓库路径是 `/Users/ntars/Github/Webroit`，实际在 `Documents/` 下 | **已修**（`T-DOC-01`）。13 份头部各加四行（状态 / 最后核对 / 可信范围 / 已知过期处），新建 `docs/README.md` 索引列全 13 份与档位解释。做法是**只标注不改正文**：正文记的是当时为什么这么想，回改会一起抹掉 |
+| 15 | `verify:temp` 的 D 段把注释当代码 | `verify-split-budget.mjs` 注释里举的 `from './defs/device'` 被当成真引用，报「有引用指向不存在的文件」；而本文件开头就写着「判据一律跑在剥掉注释的源码上」，`noComment` 也早就算好了，唯独 D 段用的是 `raw` | **已修**（`T-GATE-01`）。D 段改为遍历 `noComment`。判据误报比缺判据更坏 —— 它教人忽略红灯，而这条红灯指向的文件其实一直在 |
+| 16 | §8.4「需要真机才能验证」的八项只是一张文档表格 | 八项在每次发布讨论里都是同一个回答「没验」，而「没验」在证据链上和「验了没过」长得一样。其中三项（探针真值、bootloader 属性、快照回放）明明是脚本能跑的，却和「需要人拿手机点」混在一列 | **已修**（`T-GATE-02`）。新增 `scripts/verify-hardware.mjs`（`npm run verify:hardware`，已接入 CI 第 46 步）：连上设备就真跑 13 条探针并记录退出码，读 `ro.boot.bootloader` / `ro.bootloader` 并提示如何判定 fastboot 相关性，`--allow-mutate` 时连改三次密度再比对起点与终点；探针清单与 `device-session.ts` 的 `PROBES` 做静态逐条对拍（不连设备也能判，副本漂了就红）。没有设备时**不红也不假装通过**：全项记为「待真机」、退出码 0、末行写「这不等于通过」—— 把「没做」判成红，人就会忽略红；判成绿，报告就会撒谎。需要人做的三项（WebUSB、Chrome 版本、DPI 回放）打印成可执行步骤，结论回填 [docs/真机核对记录.md](docs/真机核对记录.md) |
 
 ---
 
@@ -1526,7 +1529,7 @@ interface ByteSource {
 
 `collect()` 用它收参，`exec()` / `read()` 里的两边流都能直接传进来。反方向（把 `File.stream()` 交给 `sync.write()`）则用包自己的 `ReadableStream` 构造器重新包一层，接上 DOM reader 的 `pull`：运行时两者是同一个构造器，这一步是零拷贝，只是让类型对得上。
 
-现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 129 个 `.ts` / `.tsx` 文件、0 处 `any`（含 23 个测试文件）。
+现在 `npm run lint` 的 `no-explicit-any` 是**全仓生效**，`eslint.config.js` 里原先给 `driver.ts` 的例外已经删掉；`verify:docs` 也会重新数一遍 `any`，只要再出现一处就失败。全仓 131 个 `.ts` / `.tsx` 文件、0 处 `any`（含 25 个测试文件）。
 
 唯一遗留的是「UI 层不得 import `@yume-chan/adb`」这条分层约束，仍靠代码评审维持，尚未落成自定义 ESLint 规则。
 

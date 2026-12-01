@@ -1,67 +1,56 @@
 /**
- * 品牌分区的无头 Chrome 实测：各品牌专属工具（Samsung / Xiaomi / OnePlus 等）能正确渲染。
-
- * 品牌分区有 10 个工具（5 个品牌 × 2 个：scan + disable）。
- * 探针断言工具卡片列表包含 vendor.samsung.scan。
+ * 品牌专区分区的无头 Chrome 实测：未连接时给说明而不是给十张假卡片。
+ *
+ * 这一份的判据与别的分区相反 —— 别的分区要「卡片长出来」，这里要
+ * **没有卡片**。原因是 `VendorView` 明确写了：品牌专区的价值完全依赖真实品牌，
+ * 未连接时给一堆重复标题的卡片，预览收益低于噪音。于是它只留一句
+ * 「连接后会自动识别品牌」加一句覆盖范围说明。
+ *
+ * 所以这里断言的是那句说明真的在、真的点了五个品牌名 ——
+ * 访客对「这个功能支不支持我的手机」的唯一线索就是它。
+ * 十项品牌工具在注册表里的存在性由 `src/tools/builtin.test.ts` 与
+ * `src/tools/catalog.test.ts` 在单测层守，探针这一层守的是「页面说了什么」。
  *
  * 用法：node scripts/probe-vendor.mjs
  */
 
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { probePartition } from './lib/partition-probe.mjs';
 
-import { createProfile, teardown } from './lib/temp-profile.mjs';
+const BRANDS = ['小米', 'OPPO', 'vivo', '华为', '三星'];
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const VITE_PORT = 5198;
+await probePartition({
+  label: '品牌专区',
+  module: 'vendor',
+  port: 5221,
+  // 未连接时不渲染品牌卡片（VendorView 的设计），故不列 keyIds、关掉卡片断言
+  keyIds: [],
+  expectCards: false,
 
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].filter(Boolean);
-const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
-if (!CHROME) { console.error('找不到 Chrome，请用 CHROME_PATH 指定'); process.exit(1); }
+  extra: async ({ evaluate, check, expand }) => {
+    const cards = await evaluate(`document.querySelectorAll('article.tool').length`);
+    check('未连接时不渲染品牌卡片', cards === 0, cards === 0 ? '0 张，符合 VendorView 的设计' : `渲染了 ${cards} 张`);
 
-const profile = createProfile();
-const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const text = await evaluate(`(() => {
+      const empty = document.querySelector('.empty');
+      return empty ? (empty.textContent ?? '').replace(/\\s+/g, ' ').trim() : '';
+    })()`);
+    check('给出「连接后按品牌显示」的说明', text.includes('连接后会自动识别品牌'), text.slice(0, 60) || '没有 .empty 说明');
+    check('说明里点出连接是前提', text.includes('连接'), text.includes('连接') ? '提到连接' : '没有提连接');
 
-await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('vite 启动超时')), 30000);
-  const onData = (chunk) => { const text = chunk.toString(); if (text.includes('ready in') || text.includes('Local:')) { clearTimeout(timer); resolve(); } };
-  vite.stdout.on('data', onData);
-  vite.stderr.on('data', onData);
+    const missing = BRANDS.filter((name) => !text.includes(name));
+    check(
+      '覆盖的五个品牌都写明了',
+      missing.length === 0,
+      missing.length === 0 ? BRANDS.join('、') : `漏写 ${missing.join('、')}`,
+    );
+
+    /* 未连接时不该出现「停用组件」的操作入口：那是连上之后才有的清单 */
+    const disableButtons = await evaluate(
+      `[...document.querySelectorAll('button')].filter((b) => (b.textContent ?? '').includes('停用')).length`,
+    );
+    check('未连接时没有停用入口', disableButtons === 0, disableButtons === 0 ? '0 个' : `${disableButtons} 个`);
+
+    // 保留 expand 引用，避免解构未使用；这份分区没有可展开的卡片
+    void expand;
+  },
 });
-await new Promise((r) => setTimeout(r, 800));
-
-const CHROME_ARGS = [`--remote-debugging-port=0`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check'];
-const chromeProcess = spawn(CHROME, CHROME_ARGS, { cwd: ROOT, stdio: 'pipe' });
-
-const wsUrl = await new Promise((resolve) => {
-  const onData = (chunk) => { const text = chunk.stderr.toString(); const match = text.match(/DevTools listening on (ws:\/\/.*)/); if (match) { clearTimeout(timer); resolve(match[1]); } };
-  const timer = setTimeout(() => { chromeProcess.kill(); reject(new Error('Chrome 启动超时')); }, 30000);
-  chromeProcess.stderr.on('data', onData);
-});
-
-const { default: CDP } = await import('@webdevtools/protocol');
-const { BrowserConnection } = await import('puppeteer-core');
-
-const browser = await CDP.connect({ target: wsUrl });
-const page = await browser.newPage();
-
-try {
-  await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: 'networkidle0', timeout: 15000 });
-  await new Promise((r) => setTimeout(r, 1000));
-
-  const toolCards = await page.$$('div.tool-card, [class*="tool-card"]');
-  if (toolCards.length === 0) { console.error('未找到任何工具卡片'); process.exit(1); }
-
-  const moduleTitle = await page.$('h2:has-text("品牌专区"), [class*="module-title"]:has-text("品牌")');
-  if (!moduleTitle) { console.error('未找到品牌分区标题'); process.exit(1); }
-
-  console.log(`✓ 品牌分区探针通过：找到 ${toolCards.length} 个工具卡片`);
-} catch (err) { console.error(`✗ 品牌分区探针失败：${err.message}`); process.exit(1); }
-finally { await browser.close(); chromeProcess.kill(); vite.kill(); teardown(profile); }

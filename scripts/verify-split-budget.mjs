@@ -16,7 +16,8 @@
  *
  * 所以这一份量的是三件事，全部可复算：
  *
- * A. `defs/` 七个文件对首屏 gzip 的**全部**贡献（把七个模块整体换成空数组）。
+ * A. `defs/` 每个文件对首屏 gzip 的**全部**贡献（把整份模块换成空数组），
+ *    份数从 `builtin.ts` 的 import 解析得来，不是写死的。
  * B. 其中**可延后**的部分（只把每个 `run()` 执行体换成空函数，元数据原样保留）。
  * C. 剩下**摘不掉**的元数据 —— 由 A 减 B 推得，不是独立测量，已标注。
  *
@@ -71,9 +72,25 @@ const fail = (name, detail, note) => checks.push({ ok: false, name, detail, note
  */
 const PARTITIONS = (() => {
   const builtin = readFileSync(join(ROOT, 'src/tools/builtin.ts'), 'utf8');
-  const re = /import\s*\{\s*(\w+)\s*\}\s*from\s*'@\/tools\/defs\/([\w-]+)'/g;
-  const found = [...builtin.matchAll(re)].map((m) => ({ exportName: m[1], file: m[2] }));
-  return found;
+  /*
+   * 两种 import 形态都要认：别名路径 `@/tools/defs/x` 与相对路径 `./defs/x`，
+   * 且一条 import 可能带多个名字（`import { deviceTools, deviceInfoTools } from './defs/device'`）。
+   *
+   * 首版只认「别名 + 单个名字」这一种形态，于是 `defs/device.ts` 从清单里整个消失：
+   * A/B/C 三段量的都是「除设备总览之外」的体积，结论却按全量写进文档 ——
+   * 数字看着自洽，漏掉的那一项正好是风险最高的三项（重启 / 序列号 / 设备信息）。
+   * 单名假设还让「一条 import 带两个名字」的写法被静默吞掉一半。
+   */
+  const re = /import\s*\{\s*([^}]+?)\s*\}\s*from\s*'(?:@\/tools\/defs|\.\/defs)\/([\w-]+)'/g;
+  const byFile = new Map();
+  for (const match of builtin.matchAll(re)) {
+    const names = match[1]
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean);
+    byFile.set(match[2], [...(byFile.get(match[2]) ?? []), ...names]);
+  }
+  return [...byFile].map(([file, exports]) => ({ file, exports }));
 })();
 
 /** 首屏 gzip 预算（KB），与 RULES 第五节「性能」维度一致 */
@@ -156,8 +173,11 @@ function stubPartitions(files) {
       build.onLoad({ filter: DEFS_FILTER }, (args) => {
         const hit = PARTITIONS.find((p) => args.path.endsWith(`/${p.file}.ts`));
         if (!hit || !targets.has(hit.file)) return null;
+        // 一个文件可能导出多个工具数组，全部置空，否则「摘掉这一份」仍留着另一半
         return {
-          contents: `export const ${hit.exportName}: import('@/tools/registry').Tool[] = [];`,
+          contents: hit.exports
+            .map((name) => `export const ${name}: import('@/tools/registry').Tool[] = [];`)
+            .join('\n'),
           loader: 'ts',
         };
       });
@@ -221,18 +241,18 @@ const defsGzip = base.gzip - allStubbed.gzip;
 const defsRaw = base.raw - allStubbed.raw;
 
 /**
- * 正向检查：把七个模块都换成空数组后，产物里必须真的少了东西。
+ * 正向检查：把全部模块都换成空数组后，产物里必须真的少了东西。
  * 少了才算「量到了」；一点没少说明 entry 没引到这些文件，
  * 后面所有占比都是在量空气。
  */
 if (defsGzip <= 0) {
   fail(
     'defs/ 确实进了首屏',
-    `摘掉七个模块后 gzip 减少 ${defsGzip} B`,
+    `摘掉 ${PARTITIONS.length} 个模块后 gzip 减少 ${defsGzip} B`,
     '应当为一个正数；若为 0，说明入口没引用这些文件，本次测量无效',
   );
 } else {
-  pass('defs/ 确实进了首屏', `摘掉七个模块省 ${kb(defsGzip)} KB（原始 ${kb(defsRaw)} KB）`);
+  pass('defs/ 确实进了首屏', `摘掉 ${PARTITIONS.length} 个模块省 ${kb(defsGzip)} KB（原始 ${kb(defsRaw)} KB）`);
 }
 
 /* ─────────────── C. 逐份边际贡献 ─────────────── */
@@ -376,7 +396,7 @@ if (JSON_OUT) {
 } else {
   console.log('工具体积拆包评估\n');
   console.log(`  首屏包          原始 ${kb(base.raw)} KB · gzip ${kb(base.gzip)} KB`);
-  console.log(`  defs/ 七个文件  gzip ${kb(defsGzip)} KB · 占首屏 ${defsPct.toFixed(2)}%`);
+  console.log(`  defs/ ${PARTITIONS.length} 份  gzip ${kb(defsGzip)} KB · 占首屏 ${defsPct.toFixed(2)}%`);
   console.log(`  ├ 可延后 run()  gzip ${kb(deferrableGzip)} KB · 占首屏 ${deferrablePct.toFixed(2)}%`);
   console.log(`  └ 摘不掉元数据  gzip ${kb(metadataGzip)} KB · 占首屏 ${metadataPct.toFixed(2)}%（由上行相减推得）`);
   console.log(`  逐份边际合计    gzip ${kb(marginalSum)} KB（${PARTITIONS.length} 份单独摘除的差值相加；`);

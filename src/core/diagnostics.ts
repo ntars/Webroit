@@ -93,6 +93,7 @@ export async function generateDiagnostics(
         canUseLogcat: capabilities?.canUseLogcat ?? false,
         canUseDumpsys: capabilities?.canUseDumpsys ?? false,
         canUseWmSize: capabilities?.canUseWmSize ?? false,
+        canUseFastboot: capabilities?.canUseFastboot ?? false,
         canUseScreenshot: capabilities?.canUseScreenshot ?? false,
         canUseInput: capabilities?.canUseInput ?? false,
         canUseMonkey: capabilities?.canUseMonkey ?? false,

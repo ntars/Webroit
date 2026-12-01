@@ -1,4 +1,13 @@
-/** Fastboot 分区工具（M12）。 */
+/**
+ * Fastboot 分区工具（M12）。
+ *
+ * 这个分区与 `vendor` 分区的区别，是「按功能分类」对「按品牌分类」：
+ * `vendor` 里的工具只在对应品牌的设备上出现，本分区则是所有设备共用的一组按钮。
+ * 八项工具曾经都声明了「小米专属」的品牌字段（从品牌模板复制骨架时留下的），
+ * 让 `catalogStats()` 把它们当成品牌专属工具扣掉，于是 `webroit tools --stats`
+ * 报「通用 43 / 每台 45」，而界面实际是 51 / 53 —— 一条只存在于统计里的八项差。
+ * 现在不再声明 `vendor`，与 `visibleTools()` 的判定（只看 `module === 'vendor'`）一致。
+ */
 
 import type { Tool } from '@/tools/registry';
 import { requireServices } from '@/tools/host';
@@ -31,6 +40,26 @@ function formatBytes(bytes: number): string {
   return `${Math.floor(bytes / 1024)} KB`;
 }
 
+/*
+ * 八项工具的可用性判据：`DeviceCapabilities` 里专为 fastboot 新增的那个布尔位。
+ *
+ * 为什么不是 `canUseWmSize`：那是分辨率探针的结果，与刷机没有关系。早前八项都借它
+ * 判断，于是真机上 `wm size` 被拒（部分 ROM 允许读、不允许改）时，整组刷机按钮会
+ * 一起消失 —— 一个和刷机无关的命令决定刷机分区是否可见。
+ *
+ * 为什么不是 `() => true`：`fastboot.flash` / `flash_sparse` / `erase` 是 risk:3，
+ * 无条件排在最危险的位置、只靠确认词兜底，是把不可逆操作当成默认能力。
+ *
+ * 为什么不是当场跑一条 `fastboot getvar`：fastboot 是另一种 USB 模式，adb 会话里
+ * 连不上它，这条命令必然失败；拿它的结果当判据等于永远不可用。
+ *
+ * 取值来源与它的不确定性写在 `src/core/session/device-session.ts` 的同名字段注释里：
+ * 现在用的是 bootloader 属性这一**代理判据**，能证明「有 bootloader」，
+ * 不证明「现在能进 fastboot」。实机核对项见手册 §8.4 / `T-FIX-05b`。
+ * 真判据是「已建立 fastboot 会话」，属会话状态，会话层新增字段后这里换成它即可 ——
+ * 八个调用点各自一行，没有集中的函数可改，这是为了让每一处都显式写出判据名字。
+ */
+
 export const fastbootTools: Tool[] = [
   {
     id: 'fastboot.connect',
@@ -39,8 +68,7 @@ export const fastbootTools: Tool[] = [
     description: '切换到 Fastboot 模式，建立 WebUSB 连接',
     risk: 1,
     params: [],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ signal }) {
       const message = await requireServices().fastboot.connect(signal);
       return { summary: message, destructive: true };
@@ -53,8 +81,7 @@ export const fastbootTools: Tool[] = [
     description: '读取 fastboot 设备变量（序列号、BL 版本等）',
     risk: 0,
     params: [],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ signal }) {
       const info = await requireServices().fastboot.info(signal);
       return {
@@ -70,8 +97,7 @@ export const fastbootTools: Tool[] = [
     description: '列出所有可用分区及其大小',
     risk: 0,
     params: [],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ signal }) {
       const partitions = await requireServices().fastboot.listPartitions(signal);
       return {
@@ -96,8 +122,7 @@ export const fastbootTools: Tool[] = [
         hint: '选择对应的 .img 文件',
       },
     ],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ input, signal }) {
       const part = str(input, 'partition');
       const file = input.file;
@@ -129,8 +154,7 @@ export const fastbootTools: Tool[] = [
         hint: '支持 sparse.img 或普通 img 文件',
       },
     ],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ input, signal }) {
       const part = str(input, 'partition');
       const file = input.file;
@@ -160,8 +184,7 @@ export const fastbootTools: Tool[] = [
         hint: '选择 boot/recovery 镜像',
       },
     ],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ input, signal }) {
       const file = input.file;
       
@@ -184,8 +207,7 @@ export const fastbootTools: Tool[] = [
     params: [
       { key: 'partition', label: '分区名', type: 'text', required: true, placeholder: 'cache' },
     ],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ input }) {
       const part = str(input, 'partition');
       
@@ -214,8 +236,7 @@ export const fastbootTools: Tool[] = [
         { label: '槽位 B', value: 'b' },
       ]},
     ],
-    vendor: 'xiaomi',
-    available: (caps) => caps.canUseWmSize,
+    available: (caps) => caps.canUseFastboot,
     async run({ input }) {
       const slot = str(input, 'slot', 'a');
       

@@ -1,67 +1,31 @@
 /**
- * 诊断分区的无头 Chrome 实测：logcat / bugreport / dumpsys 工具能正确渲染。
-
- * 诊断分区有 3 个工具（logcat / bugreport / dumpsys）。
- * 探针断言工具卡片列表包含 diagnostics.logcat 和 diagnostics.bugreport。
+ * 诊断分区的无头 Chrome 实测：三张卡片（logcat / dumpsys / bugreport）。
+ *
+ * 诊断是 risk:0 分区 —— 三张卡都不该出现确认区。这一条值得断言：
+ * 复制卡片时把 `risk` 抄成 2 的代价是每次读日志都多一次确认，
+ * 用户会习惯性点「确定」，那个习惯会带到真正危险的按钮上。
  *
  * 用法：node scripts/probe-diagnostics.mjs
  */
 
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { probePartition } from './lib/partition-probe.mjs';
 
-import { createProfile, teardown } from './lib/temp-profile.mjs';
+await probePartition({
+  label: '诊断',
+  module: 'diagnostics',
+  port: 5217,
+  keyIds: ['diagnostics.logcat', 'diagnostics.dump', 'diagnostics.bugreport'],
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const VITE_PORT = 5195;
+  extra: async ({ evaluate, settle, check, expand }) => {
+    const risks = await evaluate(
+      `[...document.querySelectorAll('article.tool')].map((el) => Number(el.querySelector('.risk')?.dataset.level ?? -1))`,
+    );
+    check('三张卡都是只读（risk:0）', risks.every((r) => r === 0), `实际 ${risks.join(',')}`);
 
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].filter(Boolean);
-const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
-if (!CHROME) { console.error('找不到 Chrome，请用 CHROME_PATH 指定'); process.exit(1); }
-
-const profile = createProfile();
-const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-
-await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('vite 启动超时')), 30000);
-  const onData = (chunk) => { const text = chunk.toString(); if (text.includes('ready in') || text.includes('Local:')) { clearTimeout(timer); resolve(); } };
-  vite.stdout.on('data', onData);
-  vite.stderr.on('data', onData);
+    await expand('diagnostics.logcat');
+    const confirm = await evaluate(
+      `Boolean(document.querySelector('article.tool[data-tool-id="diagnostics.logcat"] .confirm'))`,
+    );
+    check('只读工具不弹确认区', confirm === false, confirm ? '出现了 .confirm，只读操作被加了门槛' : '没有确认区');
+  },
 });
-await new Promise((r) => setTimeout(r, 800));
-
-const CHROME_ARGS = [`--remote-debugging-port=0`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check'];
-const chromeProcess = spawn(CHROME, CHROME_ARGS, { cwd: ROOT, stdio: 'pipe' });
-
-const wsUrl = await new Promise((resolve) => {
-  const onData = (chunk) => { const text = chunk.stderr.toString(); const match = text.match(/DevTools listening on (ws:\/\/.*)/); if (match) { clearTimeout(timer); resolve(match[1]); } };
-  const timer = setTimeout(() => { chromeProcess.kill(); reject(new Error('Chrome 启动超时')); }, 30000);
-  chromeProcess.stderr.on('data', onData);
-});
-
-const { default: CDP } = await import('@webdevtools/protocol');
-const { BrowserConnection } = await import('puppeteer-core');
-
-const browser = await CDP.connect({ target: wsUrl });
-const page = await browser.newPage();
-
-try {
-  await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: 'networkidle0', timeout: 15000 });
-  await new Promise((r) => setTimeout(r, 1000));
-
-  const toolCards = await page.$$('div.tool-card, [class*="tool-card"]');
-  if (toolCards.length === 0) { console.error('未找到任何工具卡片'); process.exit(1); }
-
-  const moduleTitle = await page.$('h2:has-text("日志诊断"), [class*="module-title"]:has-text("日志")');
-  if (!moduleTitle) { console.error('未找到诊断分区标题'); process.exit(1); }
-
-  console.log(`✓ 诊断分区探针通过：找到 ${toolCards.length} 个工具卡片`);
-} catch (err) { console.error(`✗ 诊断分区探针失败：${err.message}`); process.exit(1); }
-finally { await browser.close(); chromeProcess.kill(); vite.kill(); teardown(profile); }
