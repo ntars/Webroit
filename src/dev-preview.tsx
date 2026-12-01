@@ -147,6 +147,7 @@ const capabilities = {
   canWriteSecureSettings: true,
   canUseDumpsys: true,
   canUseWmSize: true,
+  canUseFastboot: true,
   canUseWmDensity: true,
   canUseSettings: true,
   canUsePm: true,

@@ -92,7 +92,20 @@ export function toCatalog(tools = BUILTIN_TOOLS): CatalogEntry[] {
         riskLabel: RISK_LABEL[tool.risk],
         params: tool.params.map(toCatalogParam),
       };
-      if (tool.vendor) {
+      /*
+       * 只在 vendor 分区写品牌字段。
+       *
+       * `Tool.vendor` 的语义是「属于品牌专区，仅该品牌设备可用」——
+       * registry 的 visibleTools() 也只在 module === 'vendor' 时读它。
+       * 别处写了它不起过滤作用，却会让 catalogStats() 把这批工具
+       * 从「通用」里扣掉。实测过：fastboot.ts 的八项工具各写了一句
+       * vendor: 'xiaomi'（复制模板留下的），于是 stats 报 43 / 45，
+       * 而 builtin.test.ts 报 51 / 53 —— 同一个量两套算法，一份绿一份红。
+       *
+       * 所以这里不复制字段，而是按分区的定义投影：非品牌专区的工具
+       * 在目录里就没有品牌可言。
+       */
+      if (tool.vendor && tool.module === 'vendor') {
         entry.vendor = tool.vendor;
         entry.vendorName = VENDOR_NAMES.get(tool.vendor) ?? tool.vendor;
       }
@@ -118,7 +131,19 @@ export interface CatalogStats {
 
 /** 现算统计，供文档与 `webroit tools --stats` 使用 */
 export function catalogStats(entries = toCatalog()): CatalogStats {
-  const vendorEntries = entries.filter((entry) => entry.vendor);
+  /*
+   * 口径：`module === 'vendor'`，与 builtin.test.ts、registry.visibleTools()
+   * 同一口径，全仓只此一个算法。
+   *
+   * 曾经这里是 `entries.filter((entry) => entry.vendor)` —— 按「有没有品牌字段」
+   * 判断「是不是品牌专区」。两者不等价：fastboot 八项工具带 vendor: 'xiaomi'
+   * （复制模板残留），于是被算进品牌专区，通用数从 51 掉到 43、每台设备从 53
+   * 掉到 45。测试算 51 / 53 全绿，CLI 算 43 / 45，两份门禁各读一套。
+   *
+   * 这个量的唯一定义是「分区归不归品牌专区」，不是「字段填没填」。
+   * 字段是数据的形状，分区是数据的语义。
+   */
+  const vendorEntries = entries.filter((entry) => entry.module === 'vendor');
   const risks: Record<RiskLevel, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
   for (const entry of entries) risks[entry.risk] += 1;
   return {

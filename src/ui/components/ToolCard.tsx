@@ -200,7 +200,13 @@ export const ToolCard: FunctionComponent<Props> = ({ tool, expanded, onToggle })
   };
 
   return (
-    <article class="tool" data-expanded={expanded} data-disabled={unsupported} data-preview={!connected}>
+    /*
+     * `data-tool-id` 不是样式钩子，是给分区探针的锚点。
+     * 十一个 `scripts/probe-*.mjs` 要断言「注册表里的某个工具真的渲染成卡片」，
+     * 而卡片上原先只有中文标题 —— 拿标题匹配，改一次文案就静默失配，
+     * 失配的表现是「探针找不到卡片」，看上去像渲染坏了。
+     */
+    <article class="tool" data-tool-id={tool.id} data-expanded={expanded} data-disabled={unsupported} data-preview={!connected}>
       {/* 设备侧不支持时才锁住展开；未连接不影响展开，用户可以先看参数与风险 */}
       <button type="button" class="tool__head" onClick={onToggle} disabled={unsupported}>
         <div class="tool__head-main">

@@ -44,6 +44,22 @@ export interface DeviceCapabilities {
   canUseProcesses: boolean;
   /** dumpsys meminfo 是否可读 */
   canUseMemInfo: boolean;
+  /**
+   * 能否进入 fastboot（刷机分区八项工具的可见性判据）。
+   *
+   * 这一位不是「跑一条命令看退出码」能得的：fastboot 是**另一种 USB 模式**，
+   * 在 adb 会话里根本连不上它 —— `fastboot getvar` 走 adb shell 必然失败，
+   * 把它的结果当判据只会让八项工具在真机上集体消失。
+   *
+   * 现在的取值是**代理判据**：设备暴露了 bootloader 属性（`ro.boot.bootloader`
+   * 或 `ro.bootloader`）。它证明「这台机器有 bootloader 且允许读出型号」，
+   * 不证明「现在能切进 fastboot」—— 后者取决于厂商是否锁了 OEM unlocking。
+   * 真判据是「已建立 fastboot 会话」，即会话状态而非设备能力，会话层还没有这个字段。
+   *
+   * 因此这一位永远是「大概能」，工具卡片上的说明文字必须保留这个不确定性，
+   * 实机核对项记在手册 §8.4（`T-FIX-05b`）。
+   */
+  canUseFastboot: boolean;
 
   /** 厂商是否为已知的特殊 ROM（用于 UI 提示额外开关要求） */
   vendorNote: string | null;
@@ -148,6 +164,8 @@ export async function probeCapabilities(driver: DeviceDriver): Promise<DeviceCap
     canUseBugreport: false,
     canUseProcesses: false,
     canUseMemInfo: false,
+    // 由 props 推导，见字段注释；不放进 PROBES
+    canUseFastboot: false,
     // sync 通道在连接时就已建立，恒为 true
     canUseSync: true,
     vendorNote: vendorHint(props['ro.product.brand'] || '', sdk),
@@ -156,6 +174,15 @@ export async function probeCapabilities(driver: DeviceDriver): Promise<DeviceCap
   for (const { key, ok } of results) {
     (caps as unknown as Record<string, boolean>)[key] = ok;
   }
+
+  /*
+   * fastboot 判据走属性，不进 PROBES：PROBES 的每条都是「跑命令看退出码」，
+   * 而 adb 里没有任何命令能问出「能不能进 fastboot」（见字段注释）。
+   * 少跑一次 `fastboot getvar`，也少一次必然失败的探测。
+   */
+  caps.canUseFastboot = Boolean(
+    (props['ro.boot.bootloader'] || props['ro.bootloader'] || '').trim(),
+  );
 
   // 能读到 secure 设置且 API >= 23，通常就能申请 WRITE_SECURE_SETTINGS
   // 真正的写权限要靠 adb grant，这里只做「理论上可写」的前置判断

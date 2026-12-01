@@ -37,7 +37,7 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 | Form factor | Browser single-page application (PWA, installable, opens offline) |
 | Trademark | The "Webroit" name and interface belong to Ntarstudio |
 | Backend | None. Static hosting, zero server |
-| Code size | 129 source files, 26,950 lines (CSS and tests included) |
+| Code size | 135 source files, 27,247 lines (CSS and tests included) |
 | Artifact size | 547 KB across 13 files; first paint roughly 80.4 KB gzipped |
 | Dependencies | 25 components, all MIT / ISC / BSD / Apache-2.0 |
 
@@ -694,20 +694,20 @@ With no device available, open `dev-preview.html` to browse the interface agains
 ```bash
 npm run typecheck  # tsc once for the browser side, once for the Node side
 npm run lint       # ESLint 9 flat config, with no-explicit-any enabled
-npm test           # vitest unit tests over the pure-function layer; no browser or device needed (23 files, 372 cases)
+npm test           # vitest unit tests over the pure-function layer; no browser or device needed (25 files, 392 cases)
 npm run build      # tsc --noEmit → vite build → inject Service Worker
 npm run preview    # preview the build output locally
 ```
 
 `build` is three chained steps and the third cannot be skipped: `dist/sw.js` carries a `__SW_VERSION__` placeholder before injection, and an uninjected version cannot register. Running `vite build` alone produces an unusable Service Worker.
 
-`npm test` runs `src/**/*.test.ts`: 23 files, 372 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`). Tests sit next to the files they cover, so they are right there when the code changes.
+`npm test` runs `src/**/*.test.ts`: 24 files, 383 cases, all confined to the pure-function layer that never touches the DOM (`/core/utils`, `/core/shell`, `/core/snapshot`, `/core/audit`, `/core/transport/stream`, `/core/error-copy`, `/tools/registry`, `/tools/builtin`, `/tools/catalog`, `/core/session/device-session`, `/node/errors`, `/node/mcp/protocol`, `/services/app.service`, `/ui/state/progress`, `/ui/routing/route`, `/ui/components/error-boundary-copy`, `/ui/state/confirm`, `/ui/state/batch-report`, `/ui/hooks/use-focus-trap`, `/ui/hooks/use-scroll-hint`, `/core/pwa`, `/core/session/device-session`). Tests sit next to the files they cover, so they are right there when the code changes.
 
 `src/tools/builtin.test.ts` is a registry snapshot test: now that tool definitions are split across thirteen files under `src/tools/defs/`, assembly order is decided in one place, `builtin.ts`. Dropping a spread (forgetting `...vendorToolsAll`, say) still type-checks, yet the entire vendor section vanishes. The test pins the numbers 61 / 51 / 53, the per-section distribution, id uniqueness, and the vendor pairing.
 
 ### 7.3a Consistency Checks
 
-Thirty-three scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 61 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
+Thirty-four scripts keep "what the docs say", "what the palette should be", "does it work across eight viewports", "does the message say anything useful", "does an unplugged cable stop the work", "does keyboard focus stay inside the dialog", "does clearing the audit log go through the same gate", "can a stuck command in the terminal actually be stopped", "does browse-then-connect actually reconnect", "do the CLI and MCP entry points still run" and "are these scripts actually being run by the pipeline at all" and "do the temp profiles a browser run leaves behind ever get reclaimed" and "does closing the tab mid-operation get a warning" and "does the install button in the title bar retire itself once the app is installed" and "should the 61 tool definitions be split into chunks at all" and "do the batch marks survive a partition switch" and "does the titlebar theme button actually change anything on the first click" and "does a real device connect, and does a missing device read as pending rather than passed" and "what the code does" aligned, so readers never get stale numbers, a styling change never silently breaks the phone layout, and no useless error text is handed to the user.
 
 These scripts start Vite and Vitest with the current Node interpreter instead of relying on a `node_modules/.bin/*` shebang: when several Node installations exist, the shebang can pick one whose signature is incompatible with a native dependency, crashing the check before the first assertion. Browser probes also pass `--no-sandbox --disable-gpu`; CI Linux and some local environments do not need or permit another browser subprocess sandbox, and the checks only read the page and DevTools protocol.
 
@@ -827,8 +827,8 @@ The workflow file is `.github/workflows/deploy.yml`, behaving as follows:
 | Trigger | Push to the `main` branch, or manual dispatch from the Actions page |
 | Permissions | `contents: read` / `pages: write` / `id-token: write`; no long-lived secrets |
 | Concurrency | One deployment at a time, `cancel-in-progress: false` to avoid leaving a half-finished site |
-| Steps | Checkout → Node 22 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **22 checks** (the wired subset of the 33 scripts) → upload → deploy |
-| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — the 22 wired into CI, every one after `build`. The remaining 11 (`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`) cannot run because their dependencies were never declared — see 15.3 item 7 |
+| Steps | Checkout → Node 22 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **22 checks** → now **34 checks** (all 34 scripts wired) → upload → deploy |
+| Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — **all 33 wired into CI**, every one after `build`. Eleven of them are section probes (`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`, 112 checks in total): each launches a real browser and verifies, section by section, that the tools in the registry actually render as cards, that they expand, and that risk:3 actions demand the typed confirmation word. Their connect section is shared in `scripts/lib/partition-probe.mjs`. All eleven had never run since `30b90fe` — see 15.3 item 7 |
 
 Of those 33, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
 
@@ -1005,6 +1005,11 @@ interface DeviceCapabilities {
   canUseMonkey: boolean;
   canUseSync: boolean;
 
+  // Not a probe: fastboot is a different USB mode, unreachable from an adb session.
+  // The value is a proxy (the device exposes a bootloader property); the uncertainty
+  // is documented on the field itself
+  canUseFastboot: boolean;
+
   vendorNote: string | null;     // Extra switch hints for known ROMs
 }
 ```
@@ -1046,19 +1051,27 @@ The following is the actual v0.1 structure, matching the repository contents. It
 ```text
 Webroit/
 ├── index.html                      # Application entry HTML with PWA metadata and a noscript notice
+├── dev-preview.html                # Interface preview entry for use without a device
 ├── package.json                    # Dependencies and scripts; build chains tsc → vite → SW injection
-├── package-lock.json               # Pinned dependency versions for CI and local parity
 ├── tsconfig.json                   # strict mode, @/* path alias
 ├── vite.config.ts                  # base is relative, suitable for subdirectory deployment
-├── dev-preview.html                # Interface preview entry for use without a device
-├── .github/workflows/deploy.yml    # Build and publish to Pages on push to main
+├── .github/workflows/deploy.yml    # Build and publish to Pages on push to main (45 steps)
+├── bin/                            # build:cli output, not committed (webroit / webroit-mcp)
 ├── public/                         # Copied into dist verbatim, not bundled
-│   ├── favicon.svg
 │   ├── manifest.webmanifest        # PWA manifest: standalone window, shortcuts, icons
 │   ├── sw.js                       # Service Worker source; version and precache list injected at build time
 │   └── icons/                      # 192 / 512 / maskable / apple-touch
-├── scripts/
-│   └── build-sw.mjs                # Rewrites dist/sw.js from the artifact fingerprint
+├── scripts/                        # 33 verification scripts + 3 build scripts (see 7.3)
+│   ├── build-sw.mjs                # Rewrites dist/sw.js from the artifact fingerprint; emits dist/version.json
+│   ├── build-cli.mjs               # Bundles the two bin/ entrypoints and regenerates the Skill tool table
+│   ├── gen-skill-docs.mjs          # Generates the Skill parameter table from the tool catalog
+│   ├── lib/                        # Shared implementations (not counted among the 33)
+│   │   ├── contrast.mjs            # Contrast computation and the colour-pair matrix (used by verify-theme)
+│   │   └── partition-probe.mjs     # CDP connect section shared by the 11 section probes
+│   ├── verify-*.mjs                # 12 gates: doc numbers, layouts, palette, copy, offline, entrypoints,
+│   │                               #   bundle budget, CI wiring, temp directories…
+│   └── probe-*.mjs                 # 21 browser probes: confirm sheet, batch marks, cancel, focus trap,
+│                                   #   terminal, routing, theme toggle, unload, 11 sections…
 ├── src/
 │   ├── main.tsx                    # Entry: theme → register tools → bind services → register PWA → mount
 │   ├── dev-preview.tsx             # Mock service implementations for the preview
@@ -1067,51 +1080,52 @@ Webroit/
 │   │   ├── session/device-session.ts  # Capability probing, vendor detection, session lifecycle
 │   │   ├── shell.ts                # Command execution: timeouts, concurrent streams, channels, ring buffer
 │   │   ├── snapshot.ts             # Snapshot storage; monotonic sequence guarantees correct reversal
+│   │   ├── snapshot-indexeddb.ts   # IndexedDB persistence for snapshots
 │   │   ├── audit.ts                # Operation log in a separate database to avoid version conflicts
 │   │   ├── storage.ts              # Preference persistence; invalid values fall back to defaults
+│   │   ├── diagnostics.ts          # Diagnostic information collection
+│   │   ├── error-copy.ts           # Exception → "cause + next step" copy table
+│   │   ├── preview.ts              # Preview profile: the source of availability before connecting
 │   │   ├── pwa.ts                  # Service Worker registration, update prompt, install guidance
 │   │   └── utils.ts                # Pure helpers: escaping, formatting, byte units
-│   ├── services/                   # Domain services, one file per section
-│   │   ├── index.ts                # Services aggregate and construction
-│   │   ├── device.service.ts
-│   │   ├── app.service.ts
-│   │   ├── display.service.ts
-│   │   ├── file.service.ts
-│   │   ├── system.service.ts
-│   │   ├── battery.service.ts
-│   │   ├── vendor.service.ts
-│   │   └── rollback.service.ts     # Replays snapshots in reverse
+│   ├── services/                   # Domain services, one file per section (index.ts aggregates)
 │   ├── tools/
-│   │   ├── registry.ts             # Tool types, registry, filtering by capability
-│   │   ├── builtin.ts              # Aggregation entry: seven sections assembled into BUILTIN_TOOLS
+│   │   ├── registry.ts             # Tool types, registry, filtering by capability and vendor
+│   │   ├── builtin.ts              # Aggregation entry: 13 sections assembled into BUILTIN_TOOLS (61 tools)
+│   │   ├── catalog.ts              # Catalog figures: total / generic / perDevice / vendors
 │   │   ├── host.ts                 # Host injection: service resolver and artifact sink
 │   │   ├── input.ts                # Input coercion: str / num / bool / packageList
 │   │   └── defs/                   # Per-section tool definitions, one file each
-│   │       ├── device.ts           # Device overview (reboot)
-│   │       ├── apps.ts             # App management (6 tools)
-│   │       ├── display.ts          # Display and input (4 tools)
-│   │       ├── files.ts            # File transfer (4 tools)
-│   │       ├── system.ts           # System tuning (7 tools)
-│   │       ├── battery.ts          # Battery management (2 tools)
-│   │       └── vendor.ts           # Vendor zone (5 vendors × 2, template-generated)
+│   │       ├── device.ts           # Device overview (3 tools: info / reboot / serial)
+│   │       ├── apps.ts             # App management (7 tools)
+│   │       ├── display.ts          # Display and input (5 tools)
+│   │       ├── files.ts            # Files (4 tools)
+│   │       ├── system.ts           # System (7 tools)
+│   │       ├── battery.ts          # Battery (2 tools)
+│   │       ├── diagnostics.ts      # Diagnostics (3 tools)
+│   │       ├── monitor.ts          # Monitoring (2 tools)
+│   │       ├── network.ts          # Network (6 tools)
+│   │       ├── vendor.ts           # Vendor zone (5 vendors × 2, template-generated)
+│   │       ├── fastboot.ts         # Fastboot section (8 tools)
+│   │       ├── terminal.ts         # Terminal (2 tools, viewOnly)
+│   │       └── audit.ts            # Operation log (2 tools, viewOnly)
 │   ├── node/                       # CLI and MCP server, using local adb rather than WebUSB
 │   │   ├── cli.ts                  # `webroit` command entry: argument parsing, human-readable output
 │   │   ├── runtime.ts              # Tool runtime: parameter coercion, risk gating, artifact saving
 │   │   ├── adb-driver.ts           # Driver implementation over local adb
-│   │   ├── errors.ts               # Usage error type
+│   │   ├── stdio.ts                # stdout/stderr write guard: EPIPE records a flag, never throws
 │   │   ├── mcp.ts                  # MCP server startup and shutdown (stdio JSON-RPC)
 │   │   └── mcp/                    # Four role-specific MCP layers
-│   │       ├── protocol.ts         # Protocol constants, message I/O, result wrapping
-│   │       ├── schema.ts           # Tool-name mapping and JSON Schema generation
-│   │       ├── session.ts          # Device session cache: lazy connect, reconnect on failure
-│   │       └── handle.ts           # Method dispatch and the tools/call implementation
 │   └── ui/
 │       ├── App.tsx                 # Shell: sidebar + main area + terminal; emergency route dispatch
 │       ├── routing/                # Route ownership and emergency exit (single source of URL semantics)
-│       ├── state/                  # Signals, global actions, connection path, progress throttling
+│       ├── state/                  # Signals, global actions, connection path, confirm gate, batch marks
+│       ├── hooks/                  # Connect, load-per-device, focus trap, scroll hint, unsaved guard
 │       ├── components/             # ToolCard, Terminal, ErrorBoundary, PwaPrompt, ProgressStrip, and others
 │       ├── views/                  # Section pages
-│       └── theme/                  # Design tokens and four stylesheets
+│       └── theme/                  # Design tokens and five stylesheets
+├── docs/                           # 13 design-time documents + the device check ledger + an index
+├── skill/webroit/                  # Skill package for external agents: SKILL.md + generated tool table
 ├── THIRD-PARTY.md                          # Third-party component disclosure
 ├── LICENSE                         # MIT full text (GitHub detects the license from this)
 ├── LICENSE                     # MIT full text
@@ -1156,22 +1170,22 @@ Build time 0.8 seconds, 226 modules. Type checking via `tsc --noEmit` reports ze
 
 ### 12.3 Tool Bundle Splitting — Evaluated, Not Doing It
 
-The 39 tool definitions live in ten files under `src/tools/defs/`, all of them in the first paint bundle. "Only the tool you click needs to run" sounds like a reason to split, but splitting carries three fixed costs per tool: a loading state, a failure state, and the chunk's own import overhead. So measure first. `npm run verify:split` bundles twice with esbuild and produces recomputable numbers (the ADB transport is marked external so it never inflates the denominator):
+The 53 tool definitions live in thirteen files under `src/tools/defs/`, all of them in the first paint bundle. "Only the tool you click needs to run" sounds like a reason to split, but splitting carries three fixed costs per tool: a loading state, a failure state, and the chunk's own import overhead. So measure first. `npm run verify:split` bundles twice with esbuild and produces recomputable numbers (the ADB transport is marked external so it never inflates the denominator):
 
 | Item | gzip | Share of first paint |
 |---|---|---|
-| First paint bundle (whole `src/main.tsx`) | 69.88 KB | 100% |
-| `defs/` total share of first paint gzip | 9.48 KB | **about 13.56%** |
-| ├ of which deferrable (all 50 `run()` bodies stubbed) | 3.53 KB | **about 5.05%** |
-| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 5.95 KB | about 8.51% |
+| First paint bundle (whole `src/main.tsx`) | 69.79 KB | 100% |
+| `defs/` total share of first paint gzip | 10.00 KB | **about 14.32%** |
+| ├ of which deferrable (all 53 `run()` bodies stubbed) | 3.54 KB | **about 5.07%** |
+| └ metadata that cannot be removed (`id` / `params` / `available` / `module`) | 6.46 KB | about 9.26% |
 
-Marginal contribution per file (stubbed alone, others intact; 12 files sum to 9.00 KB): `apps` 2.00% / `display` 1.97% / `system` 1.83% / `fastboot` 1.34% / `network` 1.32% / `files` 1.05% / `diagnostics` 0.81% / `battery` 0.69% / `vendor` 0.65% / `terminal` 0.61% / `audit` 0.32% / `monitor` 0.29%.
+Marginal contribution per file (stubbed alone, others intact; 13 files sum to 9.29 KB): `apps` 2.00% / `display` 1.95% / `system` 1.82% / `network` 1.32% / `fastboot` 1.32% / `files` 1.03% / `diagnostics` 0.82% / `battery` 0.69% / `vendor` 0.67% / `terminal` 0.61% / `device` 0.48% / `audit` 0.31% / `monitor` 0.29%.
 
 Conclusion and reasoning:
 
-1. **Only 3.53 KB is deferrable — 5.05% of first paint**, far below the 10% threshold hard-coded in the script. Saving three-odd KB would cost a loading and failure path on every tool. Not worth it.
-2. **The remaining 8.51% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
-3. **First paint gzip is 69.9 KB — 17.5% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
+1. **Only 3.54 KB is deferrable — 5.07% of first paint**, far below the 10% threshold hard-coded in the script. Saving three-odd KB would cost a loading and failure path on every tool. Not worth it.
+2. **The remaining 9.26% cannot be removed.** Sidebar grouping reads `module`, forms are generated from `params`, and greying-out reads `available()` — all needed the moment the list renders. Moving them into lazy chunks would push first paint to after the click. Only `run()` can be deferred, and it is a third of the total.
+3. **First paint gzip is 69.8 KB — 17.4% of the 400 KB budget**, plenty of headroom. Low value, recorded and moved on.
 
 The threshold is not arbitrary: split only at ≥ 10%. The script's value is not today's green light; it is that if someone later fattens a tool's execution body, this conclusion fails automatically and turns red instead of sitting in the docs quietly lying.
 
@@ -1377,9 +1391,17 @@ Outside a secure context (HTTP and not localhost), neither the Service Worker no
 | 3 | GPU load readings are unreliable | sysfs nodes differ across vendors | Labelled as unavailable rather than shown as 0 |
 | 4 | Service Worker updates require a manual refresh | Users may stay on an old version for a long time | A top bar prompts; no automatic refresh to avoid interrupting work |
 | 5 | End-to-end tests are absent | Real USB handshakes and multi-device behaviour cannot regress in CI | Unit tests cover the pure-function layer in CI; end-to-end pending, see the roadmap |
-| 6 | `catalogStats()` under-counts the generic figure | `webroit tools --stats` reports **43 generic / 45 per device**, while the interface actually offers **51 / 53**; the gap of 8 is the Fastboot section | Known, not fixed. It classifies by `entry.vendor`, and eight tools in `fastboot.ts` carry `vendor: 'xiaomi'` to mark Xiaomi-only availability — but visibility is decided by `visibleTools()`, which filters by brand only when `module === 'vendor'`, so those eight are shown on every device. The README and `builtin.test.ts` both follow the interface figure of 51 / 53 |
-| 7 | Eleven probe scripts have never been runnable | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` — eleven files covering ten sections plus the device overview | Known, not fixed (first caught by `verify:ci` this round). They `import('@webdevtools/protocol')` for CDP and `import('puppeteer-core')` for `BrowserConnection`, and **neither package has ever appeared in `package.json`**, so not one of them has run since `30b90fe` added them: `ERR_MODULE_NOT_FOUND`. Their skeleton was copied from `probe-focus.mjs`, which drives CDP directly over the global `WebSocket` that ships with Node 22 and needs neither package — the copy kept the old imports but not the old implementation. The fix is to rewrite the connect section after `probe-focus` and wire each one into CI |
-| 8 | Two regexes in `verify:entrypoints` scrape stale README wording | `npm run verify:entrypoints` reports "per-brand available: doc 61 / actual 45; generic available: doc not found / actual 43" — **two of the three numbers in that message are wrong** (the real pair is 53 vs 45) | Known, not fixed. In `readmeClaims()` at `scripts/verify-entrypoints.mjs:147-158`, `perBrand` matches `/当前 (\d+) 项功能/` and picks up the **total** count 61; `generic` matches `/原生 Android 设备显示 (\d+) 项/`, a sentence the README no longer contains, and yields `null`. This is the same disease `verify-docs.mjs` had before it was fixed (`R-WEB-08`: a gate guards numbers, not phrasing) — `561aff0` only cured the docs half. The fix is to swap both regexes for `/品牌设备上可见 (\d+) 项/` and `/其余设备可见 (\d+) 项/`; **do not rewrite the README to match the old regexes** |
+| 6 | `catalogStats()` under-counts the generic figure | `webroit tools --stats` reports **43 generic / 45 per device**, while the interface actually offers **51 / 53**; the gap of 8 is the Fastboot section | **Fixed** (`T-FIX-01`). It classified by `entry.vendor`, and eight tools in `fastboot.ts` carried `vendor: 'xiaomi'` to mark Xiaomi-only availability — while visibility is decided by `visibleTools()`, which filters by brand only when `module === 'vendor'`, so those eight are shown on every device. `catalogStats()` now counts by `module === 'vendor'`, `toCatalog()` reads the field only for that section, and the eight `vendor` lines are gone; `webroit tools --stats` reports 61 / 51 / 53, matching the interface, with the eleven cases in `src/tools/catalog.test.ts` cross-checking the two counting paths |
+| 7 | Eleven probe scripts have never been runnable | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` — eleven files covering ten sections plus the device overview | **Fixed** (`T-FIX-02`). Root cause unchanged: two imports that were never declared, so not one run since `30b90fe` — 1,033 lines of assertions sat there for a dozen commits looking like coverage. The fix: the connect section now lives in `scripts/lib/partition-probe.mjs` (CDP over Node 22's global `WebSocket`: `Target.createTarget` → `attachToTarget{flatten:true}` → `Page.navigate`; `settle()` as two rAFs plus a 500 ms fallback; an idempotent `expand(id)`), and each script keeps only its own section's assertions. Three silent failures were fixed along the way: the URL moved from `?module=x` to `#/x` (`moduleOf()` only reads the hash; the old address quietly stayed on the default section, and a missing card looked exactly like broken rendering), the card anchor moved from the title to `data-tool-id` (copy edits no longer break matching silently), and repeated expansion became idempotent (the generic section is an accordion — clicking three cards in a row leaves only the last one open, so the first two confirmation gates were not in the DOM at all). Measured: 11 scripts green, 112 checks (fastboot's 15 include the three risk:3 confirmation gates and their unlock); `verify:ci` went from "22 wired" to "33 all have a step"; `deploy.yml` steps 34 → 45 |
+| 8 | Two regexes in `verify:entrypoints` scrape stale README wording | `npm run verify:entrypoints` reports "per-brand available: doc 61 / actual 45; generic available: doc not found / actual 43" — **two of the three numbers in that message are wrong** (the real pair is 53 vs 45) | **Fixed** (`T-FIX-04b`). In `readmeClaims()` at `scripts/verify-entrypoints.mjs`, `perBrand` used to match `/当前 (\d+) 项功能/` and pick up the **total** count 61; `generic` matched `/原生 Android 设备显示 (\d+) 项/`, a sentence the README no longer contains, and yielded `null`. Same disease `verify-docs.mjs` had before it was fixed (`R-WEB-08`: a gate guards numbers, not phrasing) — `561aff0` only cured the docs half. All three regexes now match the current wording (`/共 (\d+) 个 `Tool` 对象/`, `/品牌设备上可见 (\d+) 项/`, `/其余设备可见 (\d+) 项/`) with the old forms kept for compatibility, and a regex miss is reported as "README does not state …" rather than printed as a doc value of null |
+| 9 | The availability predicate for the eight Fastboot tools is `canUseWmSize` | The predicate (a resolution probe) has nothing to do with Fastboot: on a real device where `wm size` is refused all eight disappear, while in the preview profile it is always true so they all appear | **Fixed** (`T-FIX-05`). `DeviceCapabilities` gained `canUseFastboot`, taken from the bootloader property the device exposes (`ro.boot.bootloader`, falling back to `ro.bootloader`), and the eight tools now use `available: (caps) => caps.canUseFastboot`; `probeCapabilities()` no longer borrows the resolution probe and no longer runs a `fastboot getvar` that is bound to fail. Why a proxy: fastboot is a different USB mode unreachable from an adb session — it proves "a bootloader exists", not "you can enter fastboot now". The real predicate is "a Fastboot session exists", which is session state; once the session layer carries that field this becomes a one-line swap. The hardware check stays in §8.4 (`T-FIX-05b`) |
+| 10 | A prototype `webroit/` left at the repository root | Five files, 219 lines — a CommonJS `require` search-component demo with no reference from `src/`; newcomers read it as a second application | **Deleted** (`T-ARCH-01`). After `git rm -r webroit`, `git ls-files` went 207 → 202. Three checks before deleting: not covered by `tsconfig.json`'s `include` (`src/**` only), zero hits for `grep webroit/src`, and the `webroit/` in `docs/` means the Skill package under `skill/` (same name, different thing) |
+| 11 | An empty `env/` left at the repository root | Just `env/src` — two empty levels, zero files, left over from an early Python venv attempt; git does not track empty directories, so it only existed in the local worktree | **Deleted** (`T-ARCH-02`). `find env -type f` returned 0; `rmdir env/src env`. This kind of residue never turns any check red, which is exactly why nobody ever cleans it up |
+| 12 | `verify:entrypoints` always failed on a fresh clone | `bin/` is gitignored, yet the script failed outright when the artifact was missing: "run build:cli first". So every new clone met a red unrelated to the code — "not done" and "done wrong" collapsed into the same red | **Fixed** (`T-GATE-01`). The rule grew from "does the file exist" to "exists and is not older than the sources": `rebuildReason()` compares the mtime of both `bin/` artifacts against the newest mtime under `src/` (`.ts`/`.tsx`) plus `package.json` and `tsconfig*.json`, and rebuilds with `spawnSync('npm', ['run', 'build:cli'])` when missing or stale. Success records "artifact was missing / older than the sources, rebuilt via npm run build:cli"; failure reports the exit code plus the last three stderr lines; after the rebuild `rebuildReason()` must return `null` or the check still fails. Why existence is not enough: a stale artifact still answers `--help` and still reports `tools --stats`, just with the previous version's numbers, so the red lands on "README drifts from artifacts" — nowhere near the real cause. Measured: with `bin/webroit` dated 2026-11-20, the script rebuilt it itself, the mtime moved to today, and 22 of 22 passed |
+| 13 | `verify:split-budget`'s partition list missed `defs/device.ts` | Its regex only matched `import { oneName } from '@/tools/defs/x'`, while `builtin.ts` uses a relative path with two names (`import { deviceTools, deviceInfoTools } from './defs/device'`), so 12 of 13 partition files were parsed and sections A/B/C all measured "everything except the device overview" | **Fixed** (`T-GATE-01`). The regex now accepts both `@/tools/defs/` and `./defs/` and splits every name on commas; stubbing blanks out every export of a file (otherwise "removing that file" left half of it behind). After the fix: 13 files, 53 `run()` bodies, `defs/` at 14.32% of first paint (docs said 13.56%), and section 12.3 was recomputed end to end |
+| 14 | None of the 13 design-time documents under `docs/` carried a trust label | A reader could not tell which one still holds: `docs/02-技术方案.md` says "34 tools" against 61 today; `docs/06-实机验证清单.md` says 34/35; `docs/07-GitHub推送指引.md` points at `/Users/ntars/Github/Webroit` while the worktree lives under `Documents/` | **Fixed** (`T-DOC-01`). Each of the 13 now opens with four lines (status / last reviewed / trust scope / known staleness), and `docs/README.md` indexes all 13 with the four tiers explained. The method was **label only, never rewrite**: those bodies record why the design looked right at the time, and editing them would erase that |
+| 15 | `verify:temp`'s section D read comments as code | The relative import quoted in a `verify-split-budget.mjs` comment was matched as a real one, reporting "a reference points at a missing file" — even though the same script opens by stating every rule runs on comment-stripped source, and `noComment` was already computed; only section D kept using `raw` | **Fixed** (`T-GATE-01`). Section D now iterates `noComment`. A false positive is worse than a missing rule — it teaches people to ignore red |
+| 16 | The eight "needs a real device" items of §8.4 were a table and nothing else | Every release discussion got the same answer — "not verified" — and "not verified" looks exactly like "verified and failed" in an evidence chain. Three of the eight (probe truth values, the bootloader property, snapshot replay) are things a script can run, yet they sat in the same column as "a human has to hold the phone" | **Fixed** (`T-GATE-02`). New `scripts/verify-hardware.mjs` (`npm run verify:hardware`, wired as CI step 46): with a device attached it runs all 13 probes and records their exit codes, reads `ro.boot.bootloader` / `ro.bootloader` and tells you how to judge the fastboot correlation, and with `--allow-mutate` it changes density three times and compares the start and end values. The probe list is statically diffed against `PROBES` in `device-session.ts`, so a drifting copy fails without any device. With no device it neither fails nor pretends to pass: everything reads "pending", the exit code is 0, and the last line says this is not a pass — marking "not done" red teaches people to ignore red, marking it green makes the report lie. The three human items (WebUSB, Chrome version, DPI replay) print as executable steps and their results go into [docs/真机核对记录.md](docs/真机核对记录.md) |
 
 ---
 
@@ -1502,7 +1524,7 @@ interface ByteSource {
 
 `collect()` accepts that, so the streams from `exec()` and `read()` pass straight in. The other direction — handing `File.stream()` to `sync.write()` — re-wraps it in the package's own `ReadableStream` constructor, wiring its `pull` to the DOM reader. Since both are the same constructor at runtime, this is zero-copy; it only makes the types line up.
 
-`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 129 `.ts` / `.tsx` files, 0 places of `any` (twenty-three are test files).
+`no-explicit-any` now applies **repo-wide**: the exemption for `driver.ts` in `eslint.config.js` is gone, and `verify:docs` recounts `any` and fails on a single occurrence. 131 `.ts` / `.tsx` files, 0 places of `any` (twenty-five are test files).
 
 The one remaining convention is "the UI layer must not import `@yume-chan/adb`", still held by code review rather than a custom ESLint rule.
 

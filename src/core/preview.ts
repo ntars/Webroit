@@ -38,6 +38,7 @@ export const PREVIEW_CAPABILITIES: DeviceCapabilities = {
   canUseBugreport: true,
   canUseProcesses: true,
   canUseMemInfo: true,
+  canUseFastboot: true,
 
   vendorNote: null,
 };

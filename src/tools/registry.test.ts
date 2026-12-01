@@ -52,6 +52,7 @@ function capabilities(overrides: Partial<DeviceCapabilities> = {}): DeviceCapabi
     canUseBugreport: true,
     canUseProcesses: true,
     canUseMemInfo: true,
+    canUseFastboot: true,
     vendorNote: null,
     ...overrides,
   };

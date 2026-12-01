@@ -1,67 +1,31 @@
 /**
- * 性能监控分区的无头 Chrome 实测：CPU / 内存 / FPS 监控工具能正确渲染。
-
- * 监控分区有 2 个工具（CPU 监控 / 内存监控）。
- * 探针断言工具卡片列表包含 monitor.cpu 和 monitor.memory。
+ * 监控分区的无头 Chrome 实测：两张卡片（进程快照 / 采样）。
+ *
+ * 监控分区的工具都会「一直读」，它们的失败模式不是报错而是卡住：
+ * 采样没停、按钮一直转圈。卡片层能验的是「执行按钮存在且初始可点」，
+ * 以及未连接时给出「先连接」的说明而不是静默禁用。
  *
  * 用法：node scripts/probe-monitor.mjs
  */
 
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { probePartition } from './lib/partition-probe.mjs';
 
-import { createProfile, teardown } from './lib/temp-profile.mjs';
+await probePartition({
+  label: '监控',
+  module: 'monitor',
+  port: 5218,
+  keyIds: ['monitor.processes', 'monitor.snapshot'],
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const VITE_PORT = 5196;
+  extra: async ({ evaluate, settle, check, expand }) => {
+    const count = await evaluate(`document.querySelectorAll('article.tool').length`);
+    check('两张卡一张不少', count === 2, `实际 ${count} 张`);
 
-const CHROME_CANDIDATES = [
-  process.env.CHROME_PATH,
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-  '/usr/bin/google-chrome',
-  '/usr/bin/chromium',
-].filter(Boolean);
-const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
-if (!CHROME) { console.error('找不到 Chrome，请用 CHROME_PATH 指定'); process.exit(1); }
-
-const profile = createProfile();
-const vite = spawn(process.execPath, [join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(VITE_PORT), '--strictPort', '--host', '127.0.0.1'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'] });
-
-await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error('vite 启动超时')), 30000);
-  const onData = (chunk) => { const text = chunk.toString(); if (text.includes('ready in') || text.includes('Local:')) { clearTimeout(timer); resolve(); } };
-  vite.stdout.on('data', onData);
-  vite.stderr.on('data', onData);
+    await expand('monitor.processes');
+    const state = await evaluate(`(() => {
+      const el = document.querySelector('article.tool[data-tool-id="monitor.processes"]');
+      const btn = el?.querySelector('.tool__actions .btn--primary');
+      return { btn: Boolean(btn), spinning: Boolean(el?.querySelector('.spinner')) };
+    })()`);
+    check('执行按钮在且未处于运行态', state.btn === true && state.spinning === false, JSON.stringify(state));
+  },
 });
-await new Promise((r) => setTimeout(r, 800));
-
-const CHROME_ARGS = [`--remote-debugging-port=0`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check'];
-const chromeProcess = spawn(CHROME, CHROME_ARGS, { cwd: ROOT, stdio: 'pipe' });
-
-const wsUrl = await new Promise((resolve) => {
-  const onData = (chunk) => { const text = chunk.stderr.toString(); const match = text.match(/DevTools listening on (ws:\/\/.*)/); if (match) { clearTimeout(timer); resolve(match[1]); } };
-  const timer = setTimeout(() => { chromeProcess.kill(); reject(new Error('Chrome 启动超时')); }, 30000);
-  chromeProcess.stderr.on('data', onData);
-});
-
-const { default: CDP } = await import('@webdevtools/protocol');
-const { BrowserConnection } = await import('puppeteer-core');
-
-const browser = await CDP.connect({ target: wsUrl });
-const page = await browser.newPage();
-
-try {
-  await page.goto(`http://127.0.0.1:${VITE_PORT}/`, { waitUntil: 'networkidle0', timeout: 15000 });
-  await new Promise((r) => setTimeout(r, 1000));
-
-  const toolCards = await page.$$('div.tool-card, [class*="tool-card"]');
-  if (toolCards.length === 0) { console.error('未找到任何工具卡片'); process.exit(1); }
-
-  const moduleTitle = await page.$('h2:has-text("性能监控"), [class*="module-title"]:has-text("性能")');
-  if (!moduleTitle) { console.error('未找到监控分区标题'); process.exit(1); }
-
-  console.log(`✓ 性能监控分区探针通过：找到 ${toolCards.length} 个工具卡片`);
-} catch (err) { console.error(`✗ 性能监控分区探针失败：${err.message}`); process.exit(1); }
-finally { await browser.close(); chromeProcess.kill(); vite.kill(); teardown(profile); }

@@ -250,6 +250,70 @@ jobs:
         # 必须翻转、来回都灵、图标指向「点了会变成什么」、按钮有可读名字。
         run: npm run verify:toggle
 
+      - name: 校验十一个分区的工具卡片渲染（1/11 应用管理）
+        # 十一个分区的界面层判据：注册表里的工具是否真的渲染成卡片、能不能展开、
+        # risk:3 的操作是否要求手打「确认」。
+        # 单测覆盖不到这一层 —— ModuleView 用 switch 分发视图，漏一条 case 就是整块空白，
+        # 而卡片上的风险徽标与确认门槛只有真实 DOM 能验。
+        # 这十一份脚本自 30b90fe 起就在仓库里，却直到这一轮才第一次跑通：
+        # 它们从 probe-focus.mjs 抄了骨架，却留下两句指向不存在包的 import
+        # （@webdevtools/protocol 在 npm 上是 E404，puppeteer-core 从未登记），
+        # 于是 1033 行判据躺了十几个提交 —— 看起来像是有保障。
+        # 连接段现在收在 scripts/lib/partition-probe.mjs，一份实现，十一处引用。
+        # 十一步分开写而不是一个多行块：verify-ci-coverage.mjs 按
+        # `run: npm run verify:<name>` 的行形状认接线，多行 run: | 不在它的判据里。
+        run: npm run verify:apps
+
+      - name: 校验十一个分区的工具卡片渲染（2/11 电池分区）
+        # 电池分区：模拟与恢复两张卡在，未连接时不整屏换成空状态
+        run: npm run verify:battery
+
+      - name: 校验十一个分区的工具卡片渲染（3/11 设备总览分区）
+        # 设备总览分区：信息 / 重启 / 序列号三张卡在，重启给出确认区
+        run: npm run verify:device
+
+      - name: 校验十一个分区的工具卡片渲染（4/11 显示与输入分区）
+        # 显示与输入分区：五张卡在、风险等级都在 0–3、risk:3 的卡片要求确认词
+        run: npm run verify:display
+
+      - name: 校验十一个分区的工具卡片渲染（5/11 文件分区）
+        # 文件分区：四张卡在，安装卡片的文件参数渲染成 input[type=file] 而不是文本框
+        run: npm run verify:files
+
+      - name: 校验十一个分区的工具卡片渲染（6/11 系统分区）
+        # 系统分区：七张卡在，应急复位能被找到、可展开、有执行按钮
+        run: npm run verify:system
+
+      - name: 校验十一个分区的工具卡片渲染（7/11 诊断分区）
+        # 诊断分区：三张卡都是只读（risk:0），且不弹确认区
+        run: npm run verify:diagnostics
+
+      - name: 校验十一个分区的工具卡片渲染（8/11 监控分区）
+        # 监控分区：两张卡在，执行按钮初始可点且不在运行态
+        run: npm run verify:monitor
+
+      - name: 校验十一个分区的工具卡片渲染（9/11 网络分区）
+        # 网络分区：六张卡在，参数表单真的渲染出可填字段
+        run: npm run verify:network
+
+      - name: 校验十一个分区的工具卡片渲染（10/11 Fastboot 分区）
+        # Fastboot 分区：八张卡在，flash / flash_sparse / erase 三项必须手打「确认」才解锁执行按钮
+        run: npm run verify:fastboot
+
+      - name: 校验十一个分区的工具卡片渲染（11/11 品牌专区）
+        # 品牌专区：未连接时给「连接后按品牌显示」的说明并点出五个品牌，而不是十张假卡片
+        run: npm run verify:vendor
+
+      # 这一步守的是 §8.4 那八项「需要真机」的条目。
+      # CI 里没有手机，所以它做的不是「验证功能」，而是三件在 CI 上真能判的事：
+      #   1. 探针清单与 src/core/session/device-session.ts 的 PROBES 逐条相同（不连设备也能判）
+      #   2. 有设备时真跑 13 条探针并记录真值；无设备时把结论记为「待真机」而不是「通过」
+      #   3. 需要人做的三项（WebUSB、Chrome 版本、DPI 回放）打印成可执行的步骤
+      # 没有设备时退出码是 0，但有「待真机 N 项」一行 —— 把「没做」判成红，人就会忽略红；
+      # 判成绿，报告就会撒谎。第三种状态必须存在。
+      - name: 校验真机跑批能在无设备时正确降级（§8.4）
+        run: npm run verify:hardware
+
       - name: 配置 Pages
         uses: actions/configure-pages@v5
 
