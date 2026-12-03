@@ -697,20 +697,20 @@ npm run dev
 ```bash
 npm run typecheck  # 浏览器侧与 Node 侧各跑一次 tsc
 npm run lint       # ESLint 9 扁平配置，含 no-explicit-any
-npm test           # 共 25 个文件、392 个用例，vitest 单元测试，纯函数层，无需浏览器与真机（可运行）
+npm test           # 共 25 个文件、372 个用例，vitest 单元测试，纯函数层，无需浏览器与真机（可运行）
 npm run build      # tsc --noEmit → vite build → 注入 Service Worker
 npm run preview    # 本地预览构建产物
 ```
 
 `build` 是三步串联，第三步不可省略：`dist/sw.js` 在注入前带有 `__SW_VERSION__` 占位符，未经注入的版本无法注册。单独执行 `vite build` 会得到不可用的 Service Worker。
 
-`npm test` 跑的是 `src/**/*.test.ts`，共 25 个文件、392 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/tools/catalog`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`、`/core/session/device-session`）。测试与被测文件同目录，改代码时测试就在旁边。
+`npm test` 跑的是 `src/**/*.test.ts`，共 25 个文件、372 个用例，全部落在不碰 DOM 的纯函数层（另有确认门槛的 7 个用例在 `/ui/state/confirm`、批量播报的 32 个用例在 `/ui/state/batch-report`、批量停手的 6 个用例在 `/services/app.service`）（`/core/utils`、`/core/shell`、`/core/snapshot`、`/core/audit`、`/core/transport/stream`、`/core/error-copy`、`/tools/registry`、`/tools/builtin`、`/tools/catalog`、`/node/errors`、`/node/mcp/protocol`、`/services/app.service`、`/ui/state/progress`、`/ui/routing/route`、`/ui/components/error-boundary-copy`、`/ui/state/confirm`、`/ui/state/batch-report`、`/ui/hooks/use-focus-trap`、`/ui/hooks/use-scroll-hint`、`/core/pwa`、`/core/session/device-session`）。测试与被测文件同目录，改代码时测试就在旁边。
 
 其中 `src/tools/builtin.test.ts` 是注册表快照测试：工具定义按分区拆到 `src/tools/defs/` 下十三个文件后，拼装顺序只由 `builtin.ts` 一处决定，漏掉一行展开符号（比如忘了 `...vendorToolsAll`）typecheck 照样通过，但品牌专区分区会整块消失。该测试锁住 61 / 51 / 53 三个数字、分区分布、id 唯一性与品牌配对。
 
 ### 7.3a 一致性校验
 
-三十四份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「61 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「连不连得上真机、连不上时判成「待真机」而不是「通过」」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
+三十三份脚本把「文档说的」「配色该是怎样」「八档视口下能不能用」「提示语说不说得清」「确认弹层拦不拦得住」「断线会不会停手」「终端里那条命令还能不能停」「键盘焦点会不会跑出弹层」「操作记录清空是不是也走了同一套门槛」「触控尺寸的判据对不对」「先浏览后连接这条主链路还连不连得上」「命令行与 MCP 这两个入口还跑不跑得动」「有操作在跑时关页会不会被拦一句」「装完之后顶栏那个安装按钮会不会自己收起来」、「这些脚本是不是真的在流水线里跑」、「起浏览器留下的临时目录收没收干净」、「61 个工具的定义该不该拆包」和「顶栏主题按钮点一次到底变不变」与「连不连得上真机、连不上时判成「待真机」而不是「通过」」与「代码实际的」对齐，避免读者拿到过期数字、改一次样式就把手机端弄坏，或者把一句没用的报错丢给用户。
 
 这些脚本一律用当前 Node 解释器启动 Vite 与 Vitest，而不是直接执行 `node_modules/.bin/*` 的 shebang；机器上装了多个 Node 时，后者可能选中一个与原生依赖签名不兼容的版本，让校验在测试还没开始时就崩掉。起无头 Chrome 的脚本还会带 `--no-sandbox --disable-gpu`：CI 的 Linux 与部分本机环境不需要也不允许浏览器再建一层子进程沙箱，校验只读取页面与 DevTools 协议，关掉这层不影响判据。
 
@@ -832,10 +832,10 @@ stdio 传输，注册到任意 MCP 客户端即可：
 | 触发 | 推送 `main` 分支，或在 Actions 页面手动触发 |
 | 权限 | `contents: read` / `pages: write` / `id-token: write`，不使用长期密钥 |
 | 并发 | 同一时间只跑一个部署，`cancel-in-progress: false` 避免留下半成品站点 |
-| 步骤 | 检出 → Node 22 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **三十四项校验**（34 份脚本全部接线） → 上传 → 发布 |
+| 步骤 | 检出 → Node 22 → `npm ci` → 类型检查 → 单元测试 → ESLint → 构建命令行 → 命令行冒烟 → 构建 → **三十四步流水线**（其中 22 步执行 `verify:*`） → 上传 → 发布 |
 | 校验 | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` / `verify:hardware`，**34 份全部接入 CI**，每一个都在 `build` 之后运行。其中 11 份是分区探针（`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`，合计 112 项判据）：它们起真实浏览器逐分区核对「注册表里的工具是否真的渲染成卡片、能不能展开、risk:3 的操作是否要求手打「确认」」，连接段共用 `scripts/lib/partition-probe.mjs`。这十一份曾自 `30b90fe` 起从未跑通过，见 15.3 第 7 项 |
 
-这 34 份里，前十四份此前只有七份真的在流水线里，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
+早期十三份校验脚本里，只有七份真的在流水线中，另外六份（配色、确认弹层、批量标记、取消源、焦点陷阱、操作记录）从建起来那天就没进去过。补进 CI 的同时加了 `verify:ci` 守接线本身 —— 新增一份脚本却忘了接进来，这种缺口没有任何行为判据能发现，只能靠数。
 
 首次启用需在仓库 Settings → Pages 把 Source 设为 **GitHub Actions**。改用其他平台（Netlify、Vercel、Cloudflare Pages）时，构建命令 `npm run build`、输出目录 `dist` 两项照填即可。
 
@@ -1065,11 +1065,11 @@ Webroit/
 │   ├── manifest.webmanifest        # PWA 清单：独立窗口、快捷方式、图标
 │   ├── sw.js                       # Service Worker 源码，构建期注入版本与预缓存列表
 │   └── icons/                      # 192 / 512 / maskable / apple-touch
-├── scripts/                        # 34 份校验脚本 + 3 份构建脚本（见 7.3）
+├── scripts/                        # 33 份校验脚本 + 3 份构建脚本（见 7.3）
 │   ├── build-sw.mjs                # 按产物指纹改写 dist/sw.js，产出 dist/version.json
 │   ├── build-cli.mjs               # 打 bin/ 两个入口，并重新生成 Skill 参数文档
 │   ├── gen-skill-docs.mjs          # 由工具目录生成 Skill 参数表
-│   ├── lib/                        # 脚本间共享的实现（不计入 34 份）
+│   ├── lib/                        # 脚本间共享的实现（不计入 33 份）
 │   │   ├── contrast.mjs            # 对比度计算与色对矩阵（verify-theme 引用）
 │   │   └── partition-probe.mjs     # 11 份分区探针的 CDP 连接段：起 vite + Chrome、断言、收尾
 │   ├── verify-copy.mjs             # 提示语、反馈通路与源码禁令（二十五段）
@@ -1397,7 +1397,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 | 4 | Service Worker 更新需手动刷新 | 用户可能长时间停留在旧版本 | 顶部横条提示，不自动刷新以免打断操作 |
 | 5 | 端到端测试缺席 | 真实 USB 握手与多机型行为无法在 CI 里回归 | 纯函数层单元测试已接入 CI，端到端待补，见路线图 |
 | 6 | `catalogStats()` 的「通用数」口径偏小 | `webroit tools --stats` 报**通用 43 / 每台 45**，界面实际是**通用 51 / 每台 53**；差 8 项即 Fastboot 分区的工具 | **已修**（`T-FIX-01`）。根因是它按 `entry.vendor` 判品牌专属，而 `fastboot.ts` 里 8 个工具为标明「小米机型可用」带了 `vendor: 'xiaomi'`；可见性判定走的是 `visibleTools()`，只在 `module === 'vendor'` 时按品牌过滤，故这 8 项对所有设备都显示。现在 `catalogStats()` 改按 `module === 'vendor'` 计数，`toCatalog()` 也只在 `vendor` 分区读该字段，八项工具的 `vendor: 'xiaomi'` 已删；`webroit tools --stats` 报 61 / 51 / 53，与界面一致，并由 `src/tools/catalog.test.ts` 的 11 个用例对拍两条算路 |
-| 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | **已修**（`T-FIX-02`）。根因同前：两份从未登记过的 import，自 `30b90fe` 起一次没跑通 —— 1033 行判据躺了十几个提交，看着像是有保障。修法：连接段收进 `scripts/lib/partition-probe.mjs`（Node 22 全局 `WebSocket` 直写 CDP：`Target.createTarget` → `attachToTarget{flatten:true}` → `Page.navigate`；`settle()` 两帧 rAF + 500 ms 兜底；`expand(id)` 幂等展开），十一份各自只留本分区的断言。顺带修掉三处「写错了但看不出来」：地址从 `?module=x` 改为 `#/x`（`moduleOf()` 只认 hash，旧地址会静静停在默认分区，缺卡片的失败长得和功能坏掉一模一样）、卡片锚点从标题改成 `data-tool-id`（改文案不再静默失配）、连点展开改为幂等（通用分区是手风琴，连点三张只剩最后一张开着，前两张的确认框根本不在 DOM 里）。实测：11 份全绿 112 项（fastboot 15 项含三项 risk:3 的确认词门槛与解锁）；`verify:ci` 从「22 份」变「33 份全部有对应步骤」（补上 `verify:hardware` 后是 34 份）；`deploy.yml` 步骤 34 → 46 |
+| 7 | 11 份 probe 脚本从未可运行 | `probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor` 十一份，覆盖十个分区 + 设备总览 | **已修**（`T-FIX-02`）。根因同前：两份从未登记过的 import，自 `30b90fe` 起一次没跑通 —— 1033 行判据躺了十几个提交，看着像是有保障。修法：连接段收进 `scripts/lib/partition-probe.mjs`（Node 22 全局 `WebSocket` 直写 CDP：`Target.createTarget` → `attachToTarget{flatten:true}` → `Page.navigate`；`settle()` 两帧 rAF + 500 ms 兜底；`expand(id)` 幂等展开），十一份各自只留本分区的断言。顺带修掉三处「写错了但看不出来」：地址从 `?module=x` 改为 `#/x`（`moduleOf()` 只认 hash，旧地址会静静停在默认分区，缺卡片的失败长得和功能坏掉一模一样）、卡片锚点从标题改成 `data-tool-id`（改文案不再静默失配）、连点展开改为幂等（通用分区是手风琴，连点三张只剩最后一张开着，前两张的确认框根本不在 DOM 里）。实测：11 份全绿 112 项（fastboot 15 项含三项 risk:3 的确认词门槛与解锁）；`verify:ci` 从「22 份」变「33 份全部有对应步骤」；`deploy.yml` 步骤 34 → 46 |
 | 8 | `verify:entrypoints` 抽 README 数字的两条正则过期 | `npm run verify:entrypoints` 报「品牌设备可用数 文档 61 / 实际 45；通用设备可用数 文档 未找到 / 实际 43」，**一条报错里三个数字有两个是错的**（真值 53 对 45） | **已修**（`T-FIX-04b`）。`scripts/verify-entrypoints.mjs` 的 `readmeClaims()` 里 `perBrand` 曾抓 `/当前 (\d+) 项功能/`，匹配到的是**工具总数 61**；`generic` 抓 `/原生 Android 设备显示 (\d+) 项/`，那句 README 里已经没有了，得 `null`。与 `verify-docs.mjs` 修之前是同一个病（`R-WEB-08`：门禁守数字不守措辞），`561aff0` 只治了 docs 那一半。现在三条正则都换成当前措辞（`/共 (\d+) 个 `Tool` 对象/`、`/品牌设备上可见 (\d+) 项/`、`/其余设备可见 (\d+) 项/`）并保留旧写法作兼容；「未找到」与「数字不符」也拆成两种报错，不再把正则失配印成「文档写 null」 |
 | 9 | Fastboot 八项工具的可用性判据是 `canUseWmSize` | 判据（分辨率探针）与 Fastboot 无关：真机上 `wm size` 被拒时八项工具会集体消失，预览画像里它恒为真，于是又全部出现 | **已修**（`T-FIX-05`）。`DeviceCapabilities` 新增 `canUseFastboot`，值取自设备暴露的 bootloader 属性（`ro.boot.bootloader`，退化到 `ro.bootloader`），八项工具改为 `available: (caps) => caps.canUseFastboot`；`probeCapabilities()` 不再借分辨率探针，也不再多跑一条必然失败的 `fastboot getvar`。为什么是代理判据：fastboot 是另一种 USB 模式，adb 会话里连不上，能证明「有 bootloader」不证明「现在能进」。真判据是「已建立 fastboot 会话」，属会话状态，会话层新增字段后换成就行 —— 实机核对项记在 [docs/真机核对记录.md](docs/真机核对记录.md) 第 3 项（`T-FIX-05b`） |
 | 10 | 仓库根下留着一份未接入的原型 `webroit/` | 5 个文件 219 行，CommonJS `require` 的搜索组件 demo，与 `src/` 无任何引用关系；新人打开仓库会以为那是第二个应用 | **已删**（`T-ARCH-01`）。`git rm -r webroit` 后 `git ls-files` 207 → 202。删前确认三件事：不在 `tsconfig.json` 的 `include` 里（只含 `src/**`）、全仓 `grep webroit/src` 零命中、`docs/` 里的 `webroit/` 指的是 `skill/` 下的 Skill 包（同名不同物） |

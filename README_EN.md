@@ -694,7 +694,7 @@ With no device available, open `dev-preview.html` to browse the interface agains
 ```bash
 npm run typecheck  # tsc once for the browser side, once for the Node side
 npm run lint       # ESLint 9 flat config, with no-explicit-any enabled
-npm test           # vitest unit tests over the pure-function layer; no browser or device needed (25 files, 392 cases)
+npm test           # vitest unit tests over the pure-function layer; no browser or device needed (25 files, 372 cases)
 npm run build      # tsc --noEmit → vite build → inject Service Worker
 npm run preview    # preview the build output locally
 ```
@@ -827,7 +827,7 @@ The workflow file is `.github/workflows/deploy.yml`, behaving as follows:
 | Trigger | Push to the `main` branch, or manual dispatch from the Actions page |
 | Permissions | `contents: read` / `pages: write` / `id-token: write`; no long-lived secrets |
 | Concurrency | One deployment at a time, `cancel-in-progress: false` to avoid leaving a half-finished site |
-| Steps | Checkout → Node 22 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **22 checks** → now **34 checks** (all 34 scripts wired) → upload → deploy |
+| Steps | Checkout → Node 22 → `npm ci` → type check → unit tests → ESLint → build CLI → CLI smoke → build → **34 pipeline steps** (22 run `verify:*`) → upload → deploy |
 | Checks | `verify:docs` / `verify:layout` / `verify:copy` / `verify:theme` / `verify:confirm` / `verify:batch` / `verify:cancel` / `verify:focus` / `verify:audit` / `verify:ci` / `verify:hydrate` / `verify:term` / `verify:offline` / `verify:entrypoints` / `verify:temp` / `verify:unload` / `verify:install` / `verify:split` / `verify:marks` / `verify:session` / `verify:route` / `verify:toggle` — **all 33 wired into CI**, every one after `build`. Eleven of them are section probes (`probe-apps` / `probe-battery` / `probe-device` / `probe-diagnostics` / `probe-display` / `probe-fastboot` / `probe-files` / `probe-monitor` / `probe-network` / `probe-system` / `probe-vendor`, 112 checks in total): each launches a real browser and verifies, section by section, that the tools in the registry actually render as cards, that they expand, and that risk:3 actions demand the typed confirmation word. Their connect section is shared in `scripts/lib/partition-probe.mjs`. All eleven had never run since `30b90fe` — see 15.3 item 7 |
 
 Of those 33, only seven of the first fourteen were actually wired into the pipeline; the other six (palette, confirm sheet, batch marks, cancellation sources, focus trapping, audit log) had never been in it since the day they were written. Wiring them in went together with `verify:ci`, which guards the wiring itself — a new script that nobody remembers to connect is a gap no behavioural assertion can find, only counting can.
