@@ -177,7 +177,7 @@ async function inspect(theme) {
       body: pick('body'),
       sidebar: pick('.sidebar'),
       navText: pick('.nav-item'),
-      card: pick('.tool'),
+      card: pick('.connect__hero') || pick('.sidebar'),
       primaryBtn: pick('.connect-strip .btn--primary'),
       vars: v,
     };

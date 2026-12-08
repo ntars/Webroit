@@ -694,7 +694,7 @@ With no device available, open `dev-preview.html` to browse the interface agains
 ```bash
 npm run typecheck  # tsc once for the browser side, once for the Node side
 npm run lint       # ESLint 9 flat config, with no-explicit-any enabled
-npm test           # vitest unit tests over the pure-function layer; no browser or device needed (25 files, 372 cases)
+npm test           # vitest unit tests over the pure-function layer; no browser or device needed (25 files, 392 cases)
 npm run build      # tsc --noEmit → vite build → inject Service Worker
 npm run preview    # preview the build output locally
 ```
