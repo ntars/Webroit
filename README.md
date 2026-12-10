@@ -1131,10 +1131,8 @@ Webroit/
 │       └── theme/                  # 设计令牌与五份样式表
 ├── docs/                           # 设计期文档 13 份 + 真机核对记录 + 索引（读法见 docs/README.md）
 ├── skill/webroit/                  # 给外部 agent 的 Skill 包：SKILL.md + 工具参数表（脚本生成）
-├── THIRD-PARTY.md                          # 第三方组件披露
+├── THIRD-PARTY.md                  # 第三方组件与商标声明
 ├── LICENSE                         # MIT 全文（GitHub 据此识别仓库许可）
-├── LICENSE                     # MIT 全文
-├── LICENSE                    # 许可全文（人类可读）
 ├── README.md
 └── README_EN.md
 ```
@@ -1537,34 +1535,26 @@ interface ByteSource {
 
 ## 十九、版权与许可
 
-本项目按 MIT 许可授权，全仓单一许可，全文见 [LICENSE](LICENSE)。
+本项目采用 **MIT 许可**，全文见 [LICENSE](LICENSE)。全部源码、文档、脚本与配置统一适用，不按目录区分，不存在第二套许可。
 
-| 路径 | 许可 |
+| 范围 | 处置 |
 |---|---|
-
-| `src/core/`（其余）、`src/ui/`、`src/node/`、`scripts/`、`skill/`、`public/` | MIT |
-| `index.html` `dev-preview.html` `vite.config.ts` `tsconfig*.json` `package.json` `.github/` | MIT |
+| 全部自研代码、文档、脚本与配置 | **MIT** |
 | 品牌名称、Logo 与界面设计 | 保留所有权利 |
-
-**默认归属**：本项目全部自研文件适用根 `LICENSE`（MIT）。本仓库没有 `bin/` 目录（命令行入口是 `src/node/cli.ts`，产物不入库）；逐路径路由与再分发须保留的文件清单见 [LICENSE](LICENSE)。
+| 第三方组件 | 各自许可，见 [THIRD-PARTY.md](THIRD-PARTY.md) |
 
 ```text
 Copyright (c) 2026 星玖工作室 Ntarstudio
 
-
-
-
-
-    
-
-
-
-
-
-
+MIT License — Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation files,
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies. The software is provided "AS IS", without warranty of
+any kind. The full text is in the LICENSE file at the repository root.
 ```
 
-MIT 许可可商用、可修改、可闭源、可再许可，**没有传染性**：你的衍生作品无需开源。再分发时保留版权声明与许可全文即可。
+MIT 可商用、可修改、可闭源、可再许可，**没有传染性**：你的衍生作品无需开源。再分发时保留版权声明与许可全文即可。
 
 本项目是零服务端静态 PWA：没有后端、没有数据库，产物直接跑在用户浏览器里。因此不存在「用 AGPL 约束网络服务」的场景——真要研究实现，打开 DevTools 就能读到。
 
@@ -1574,7 +1564,7 @@ MIT 许可可商用、可修改、可闭源、可再许可，**没有传染性**
 
 ---
 
-## 二十、THIRD-PARTY.md 开源合规声明
+## 二十、第三方组件与商标声明
 
 完整的第三方组件披露（名称、版本、版权方、许可证、官方地址、用途、是否修改、许可证原文）见 [THIRD-PARTY.md](THIRD-PARTY.md)。该文件独立编写，不能由本节代替。
 
@@ -1655,10 +1645,8 @@ node -e "const d=require('./package-lock.json');const p=d.packages;const s=new S
 | 文件 | 内容 |
 |---|---|
 | [`README_EN.md`](README_EN.md) | 英文版，与本文件章节一一对应 |
-| [`THIRD-PARTY.md`](THIRD-PARTY.md) | 第三方组件逐项披露与许可证原文 |
+| [`THIRD-PARTY.md`](THIRD-PARTY.md) | 第三方组件逐项披露与商标声明 |
 | [`LICENSE`](LICENSE) | MIT 全文（GitHub 据此识别） |
-| [`LICENSE`](LICENSE) | MIT 全文 |
-| [`LICENSE`](LICENSE) | 许可全文 |
 | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Pages 自动部署流程 |
 | [`package.json`](package.json) | 依赖与构建脚本 |
 | [`public/sw.js`](public/sw.js) | Service Worker 源码 |

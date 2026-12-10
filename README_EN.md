@@ -644,7 +644,7 @@ Both families are MIT-licensed, held by Evan Wallace (esbuild) and Rich Harris (
 | BSD-3-Clause | 1 | `source-map-js` |
 | Apache-2.0 | 1 | `typescript` |
 
-25 non-platform components in total. All four licenses are permissive (MIT / ISC / BSD / Apache-2.0) and fully compatible with this project's own MIT, so no conflict exists.
+25 non-platform components in total. All four licenses are permissive (MIT / ISC / BSD / Apache-2.0) and fully compatible with this project's own MIT licence, so no conflict exists.
 
 **No binary components are distributed with the package.** The previously planned `scrcpy-server` (Apache-2.0, Romain Vimont) is not included in the repository or the artifact, because screen mirroring is not implemented.
 
@@ -1126,10 +1126,8 @@ Webroit/
 │       └── theme/                  # Design tokens and five stylesheets
 ├── docs/                           # 13 design-time documents + the device check ledger + an index
 ├── skill/webroit/                  # Skill package for external agents: SKILL.md + generated tool table
-├── THIRD-PARTY.md                          # Third-party component disclosure
+├── THIRD-PARTY.md                  # Third-party components and trademark notice
 ├── LICENSE                         # MIT full text (GitHub detects the license from this)
-├── LICENSE                     # MIT full text
-├── LICENSE                    # Layer routing table (human-readable)
 ├── README.md
 └── README_EN.md
 ```
@@ -1482,7 +1480,7 @@ Plugin examples are not accepted for now — the plugin system is not implemente
 ### 18.2 Before Submitting
 
 1. **Do not submit code of unknown origin.** Any snippet copied from another project must state its source and license in the PR, and must not be GPL-2.0-only or an incompatible license.
-2. **Do not submit anything from CzJam/gjgjxweb.** That project is GPL-3.0-only, incompatible with this project's MIT (copyleft cannot be absorbed into a permissive license), and this project is written from scratch.
+2. **Do not submit anything from CzJam/gjgjxweb.** That project is GPL-3.0-only, incompatible with this project's MIT licence (copyleft cannot be absorbed into a permissive license), and this project is written from scratch.
 3. **Features that affect device behaviour must state the tested model and result.** If untested, say so in the PR rather than submitting on "it should work".
 4. **Discuss before adding a dependency.** This project deliberately keeps dependencies minimal; a new package needs a justification for why existing capabilities cannot do the job.
 5. **Redact screenshots and logs.** Mask serial numbers, IMEI, and account information first.
@@ -1532,32 +1530,27 @@ The one remaining convention is "the UI layer must not import `@yume-chan/adb`",
 
 ## 19. Copyright and License
 
-Original code is licensed under the MIT licence. The full text lives in [LICENSE](LICENSE); third-party components are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+This project is licensed under the **MIT License**; see [LICENSE](LICENSE). It applies uniformly to all source, documentation, scripts and configuration — no per-directory split, no second licence.
 
-| Path | License |
+| Scope | Handling |
 |---|---|
-
-| `src/core/` (rest), `src/ui/`, `src/node/`, `bin/`, `scripts/` | MIT |
+| All original code, docs, scripts and configuration | **MIT** |
 | Brand name, logo and interface design | All rights reserved |
+| Third-party components | Their own licences, see [THIRD-PARTY.md](THIRD-PARTY.md) |
 
-Both licenses allow commercial use, modification, closed-source distribution and sublicensing — **no copyleft**. Your derivative work does not need to be open-sourced. Just keep the copyright notice, the license texts and [THIRD-PARTY.md](THIRD-PARTY.md) when redistributing. Apache-2.0 adds an express patent license (Section 3).
+MIT allows commercial use, modification, closed-source distribution and sublicensing — **no copyleft**. Your derivative work does not need to be open-sourced. Redistribution simply keeps the copyright notice and the licence text.
 
 This project is a backend-less static PWA: no server, no database, the build runs directly in the user's browser. There is therefore no "network service" for AGPL's Section 13 to constrain — anyone curious about the implementation can simply open DevTools.
 
 ```text
 Copyright (c) 2026 星玖工作室 Ntarstudio
 
-
-
-
-
-    
-
-
-
-
-
-
+MIT License — Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation files,
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies. The software is provided "AS IS", without warranty of
+any kind. The full text is in the LICENSE file at the repository root.
 ```
 
 The "Webroit" name, logo, and interface design belong to Ntarstudio and are not covered by the code license.
@@ -1566,7 +1559,7 @@ Third-party components retain their respective copyrights and licenses; see [THI
 
 ---
 
-## 20. THIRD-PARTY.md and Open-Source Compliance
+## 20. Third-Party Components and Trademark Notice
 
 The complete third-party component disclosure (name, version, copyright holder, license, official URL, purpose, modification status, and license text) is in [THIRD-PARTY.md](THIRD-PARTY.md). That file is maintained separately and cannot be replaced by this section.
 
@@ -1591,7 +1584,7 @@ The complete third-party component disclosure (name, version, copyright holder, 
 | BSD-3-Clause | 1 | `source-map-js` |
 | Apache-2.0 | 1 | `typescript` |
 
-All four are permissive and compatible with the project's own MIT. **There are no copyleft components such as GPL / LGPL / AGPL / MPL**, so no upstream license conflict can arise.
+All four are permissive and compatible with the project's own MIT licence. **There are no copyleft components such as GPL / LGPL / AGPL / MPL**, so no upstream license conflict can arise.
 
 ### 20.3 Special Notes
 
@@ -1652,10 +1645,8 @@ Files in the repository that accompany this README:
 | File | Content |
 |---|---|
 | [`README.md`](README.md) | Chinese version, section-for-section with this file |
-| [`THIRD-PARTY.md`](THIRD-PARTY.md) | Itemised third-party disclosure with license texts |
+| [`THIRD-PARTY.md`](THIRD-PARTY.md) | Itemised third-party disclosure with trademark notice |
 | [`LICENSE`](LICENSE) | MIT full text (drives GitHub detection) |
-| [`LICENSE`](LICENSE) | MIT full text |
-| [`LICENSE`](LICENSE) | Layer routing table |
 | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | Pages deployment workflow |
 | [`package.json`](package.json) | Dependencies and build scripts |
 | [`public/sw.js`](public/sw.js) | Service Worker source |

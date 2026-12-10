@@ -5,7 +5,7 @@
   "type": "module",
   "description": "插上数据线，打开网页，就能玩机 —— 浏览器内安卓玩机工具箱",
   "license": "MIT",
-  "licenseNote": "全仓单一 MIT，不按目录区分；第三方组件见 THIRD-PARTY.md。",
+  "licenseNote": "全仓库单一 MIT，不按目录区分；第三方组件见 THIRD-PARTY.md。",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/build-sw.mjs",
