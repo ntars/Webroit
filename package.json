@@ -1,7 +1,7 @@
 {
   "name": "webroit",
   "private": true,
-  "version": "0.1.0-dev",
+  "version": "1.0.0",
   "type": "module",
   "description": "插上数据线，打开网页，就能玩机 —— 浏览器内安卓玩机工具箱",
   "license": "MIT",
