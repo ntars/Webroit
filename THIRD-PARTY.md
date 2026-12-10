@@ -413,26 +413,12 @@ POSSIBILITY OF SUCH DAMAGE.
 六、本项目自身的许可
 --------------------------------------------------------------------------------
 
-Webroit 原创代码按 MIT 许可授权，全仓单一许可。
-许可全文见仓库根目录 `LICENSE`（MIT）。
+Webroit 全部原创代码按 MIT 许可授权，全仓单一许可，不按目录或文件分层。
+许可全文见仓库根目录 `LICENSE`，全仓只有这一份许可证文件。
 本仓库没有 `LICENSES/` 目录。
 
     Copyright (c) 2026 星玖工作室 Ntarstudio
-
-    
-    
-
-    
-    
-    
-
-        
-
-    
-    
-    
-    
-    
+    SPDX-License-Identifier: MIT
 
 MIT 许可无传染性：衍生作品可闭源、可商用，无需开放修改。
 
