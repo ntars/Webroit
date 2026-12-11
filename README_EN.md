@@ -8,8 +8,8 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 
 **Webroit** is an in-browser Android tinkering toolbox that performs ADB operations on devices directly. It removes the entire layer of "install drivers, configure the environment, type commands" from the user side, keeping only one tab: app management, file transfer, terminal, display tuning, system tuning, battery diagnostics — 61 tools today (61 `Tool` objects), all taking place between the browser and the data cable, without any server.
 
-![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
-[![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
+![Status](https://img.shields.io/badge/status-v1.0%20release-8957e5?style=flat-square)
+[![Version](https://img.shields.io/badge/version-1.0.0-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
 [![GitHub license](https://img.shields.io/github/license/ntars/Webroit?style=flat-square)](./LICENSE)
 [![GitHub Star](https://img.shields.io/github/stars/ntars/Webroit?style=flat-square)](https://github.com/ntars/Webroit/stargazers)
 [![GitHub Fork](https://img.shields.io/github/forks/ntars/Webroit?style=flat-square)](https://github.com/ntars/Webroit/network/members)
@@ -29,7 +29,7 @@ Traditional tinkering starts with a command-line toolchain whose errors are unre
 | Item | Content |
 |---|---|
 | Product | Webroit |
-| Version | 0.1.0-dev |
+| Version | 1.0.0 |
 | Status | Working prototype: 61 tools implemented and passing build plus type checking; 13 functional sections including per-vendor branching (51 tools on stock Android, 53 on a listed vendor device) |
 | Live demo | <https://ntars.github.io/Webroit/> |
 | Repository | <https://github.com/ntars/Webroit> |

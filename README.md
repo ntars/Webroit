@@ -8,8 +8,8 @@
 
 **Webroit** 是一个在浏览器中直接对 Android 设备执行 ADB 操作的玩机工具箱。它将「装驱动、配环境、敲命令」这一整层从用户侧移除，仅保留一个标签页：应用管理、文件传输、终端、显示调节、系统调校、电池诊断——当前 61 项功能（共 61 个 `Tool` 对象），全部在浏览器与数据线之间完成，不经过任何服务器。
 
-![Status](https://img.shields.io/badge/status-v0.1%20prototype-8957e5?style=flat-square)
-[![Version](https://img.shields.io/badge/version-0.1.0--dev-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
+![Status](https://img.shields.io/badge/status-v1.0%20release-8957e5?style=flat-square)
+[![Version](https://img.shields.io/badge/version-1.0.0-fb8500.svg?style=flat-square)](https://github.com/ntars/Webroit/releases)
 [![GitHub license](https://img.shields.io/github/license/ntars/Webroit?style=flat-square)](./LICENSE)
 [![GitHub Star](https://img.shields.io/github/stars/ntars/Webroit?style=flat-square)](https://github.com/ntars/Webroit/stargazers)
 [![GitHub Fork](https://img.shields.io/github/forks/ntars/Webroit?style=flat-square)](https://github.com/ntars/Webroit/network/members)
@@ -29,7 +29,7 @@
 | 项目 | 内容 |
 |---|---|
 | 产品 | Webroit |
-| 版本 | 0.1.0-dev |
+| 版本 | 1.0.0 |
 | 状态 | 可运行原型：61 项功能已实现并通过构建与类型检查，13 个功能分区，部分工具按手机品牌自动分流 |
 | 在线试用 | <https://ntars.github.io/Webroit/> |
 | 仓库 | <https://github.com/ntars/Webroit> |
