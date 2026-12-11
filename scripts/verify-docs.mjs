@@ -394,22 +394,50 @@ const kb = (bytes) => (bytes / 1024).toFixed(1);
   if (t.error) {
     fail('单元测试', '可运行', `运行失败：${t.error}`);
   } else {
-    const zh = readme.match(/共 (\d+) 个文件、(\d+) 个用例/);
-    if (!zh) fail('README 单元测试用例数声明', t.total, null, '未找到「共 N 个文件、M 个用例」');
-    else {
-      Number(zh[1]) === t.files
-        ? pass('测试文件数', t.files)
-        : fail('测试文件数', t.files, Number(zh[1]), 'README「共 N 个文件」');
-      Number(zh[2]) === t.total
-        ? pass('单元测试用例数', t.total)
-        : fail('单元测试用例数', t.total, Number(zh[2]), 'README「M 个用例」');
+    /*
+     * 同一组数字在文档里往往写不止一处：命令行注释里一处、正文解释里一处。
+     * 这里原来是 `match()`，只核对第一处，于是第二处写旧值照样全绿 ——
+     * 实测 README_EN 正文一处长期停在「24 files, 383 cases」，而门禁一直是过的。
+     * 改用 `matchAll` 逐处核对：每一处都必须等于实测值，报错时点出行号。
+     * 通过项里带「N 处」，是为了让覆盖面本身可审计 —— 只核一处和核三处，
+     * 从结果上看必须能区分开。
+     */
+    const scan = (text, re) =>
+      [...text.matchAll(re)].map((m) => ({
+        line: text.slice(0, m.index).split('\n').length,
+        files: Number(m[1]),
+        total: Number(m[2]),
+      }));
+
+    const zhHits = scan(readme, /共 (\d+) 个文件、(\d+) 个用例/g);
+    if (zhHits.length === 0) {
+      fail('README 单元测试用例数声明', t.total, null, '未找到「共 N 个文件、M 个用例」');
+    } else {
+      const badFiles = zhHits.filter((h) => h.files !== t.files);
+      const badTotals = zhHits.filter((h) => h.total !== t.total);
+      badFiles.length === 0
+        ? pass('测试文件数', `${t.files}（${zhHits.length} 处一致）`)
+        : fail('测试文件数', t.files, badFiles.map((h) => `第 ${h.line} 行写 ${h.files}`).join('；'), '每一处「共 N 个文件」都要改');
+      badTotals.length === 0
+        ? pass('单元测试用例数', `${t.total}（${zhHits.length} 处一致）`)
+        : fail('单元测试用例数', t.total, badTotals.map((h) => `第 ${h.line} 行写 ${h.total}`).join('；'), '每一处「M 个用例」都要改');
     }
 
     if (readmeEn) {
-      const en = readmeEn.match(/(\d+) files, (\d+) cases/);
-      if (!en) fail('README_EN 单元测试声明', t.total, null, '未找到「N files, M cases」');
-      else if (Number(en[1]) === t.files && Number(en[2]) === t.total) pass('README_EN 单元测试用例数', t.total);
-      else fail('README_EN 单元测试用例数', `${t.files} 文件 / ${t.total} 用例`, `${en[1]} / ${en[2]}`);
+      const enHits = scan(readmeEn, /(\d+) files, (\d+) cases/g);
+      if (enHits.length === 0) {
+        fail('README_EN 单元测试声明', t.total, null, '未找到「N files, M cases」');
+      } else {
+        const bad = enHits.filter((h) => h.files !== t.files || h.total !== t.total);
+        bad.length === 0
+          ? pass('README_EN 单元测试用例数', `${t.files} 文件 / ${t.total} 用例（${enHits.length} 处一致）`)
+          : fail(
+              'README_EN 单元测试用例数',
+              `${t.files} 文件 / ${t.total} 用例`,
+              bad.map((h) => `第 ${h.line} 行写 ${h.files} files / ${h.total} cases`).join('；'),
+              '每一处「N files, M cases」都要改，不许只改第一处',
+            );
+      }
     }
 
     if (t.passed !== t.total) fail('单元测试全部通过', `${t.passed}/${t.total}`, '全部通过');
